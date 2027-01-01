@@ -1,0 +1,308 @@
+/**
+ * Penghubung aplikasi rekrutmen dengan spreadsheet "Database JodohKerja".
+ * Cara memasang ada di README.md. Jangan mengganti judul kolom di baris pertama tiap tab.
+ */
+const PENDIDIKAN = { 'SMA/SMK': 1, 'D3': 2, 'D4/S1': 3, 'Profesi': 4, 'S2': 5, 'S3': 6 };
+const STATUS = { 'Draf': 'draf', 'Tayang': 'tayang', 'Ditutup': 'tutup' };
+const TAHAP = { 'Baru': 'baru', 'Seleksi berkas': 'seleksi', 'Wawancara': 'wawancara', 'Penawaran': 'penawaran', 'Diterima': 'diterima', 'Ditolak': 'ditolak' };
+const TIPE = ['Karyawan tetap', 'Kontrak', 'Paruh waktu', 'Magang'];
+const BOBOT = { keahlian: 'Bobot Keahlian', pengalaman: 'Bobot Pengalaman', pendidikan: 'Bobot Pendidikan', gaji: 'Bobot Gaji', wawancara: 'Bobot Wawancara' };
+const MAKS_CV = 5 * 1024 * 1024;
+const LAMA_SESI = 21600; // detik (6 jam)
+
+function doGet() { return balas({ ok: true, pesan: 'API rekrutmen aktif.' }); }
+
+function doPost(e) {
+  try {
+    const p = JSON.parse(e.postData.contents);
+    const publik = { lowonganTayang, kirimLamaran, mintaKode, masuk };
+    const hr = { sesi: () => true, keluar, muatHr, simpanLowongan, ubahKandidat, hapusKandidat, ambilCv };
+    if (Object.prototype.hasOwnProperty.call(publik, p.aksi)) return balas({ ok: true, data: publik[p.aksi](p.isi || {}) });
+    if (!Object.prototype.hasOwnProperty.call(hr, p.aksi)) throw new Pesan('Permintaan tidak dikenal.');
+    wajibHr(p.token);
+    return balas({ ok: true, data: hr[p.aksi](p.isi || {}, p.token) });
+  } catch (err) {
+    if (err instanceof Pesan) return balas({ ok: false, pesan: err.message, masukLagi: err.masukLagi });
+    console.error(err && err.stack);
+    return balas({ ok: false, pesan: 'Terjadi gangguan di server. Coba lagi beberapa saat.' });
+  }
+}
+
+class Pesan extends Error { constructor(m, masukLagi) { super(m); this.masukLagi = !!masukLagi; } }
+const balas = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+
+/** Bila HR mengubah Tahap langsung di spreadsheet, catat waktunya. */
+function onEdit(e) {
+  const s = e.range.getSheet();
+  if (s.getName() !== 'Kandidat') return;
+  const judul = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0];
+  const t = judul.indexOf('Tahap') + 1, sejak = judul.indexOf('Tahap Sejak') + 1;
+  if (!t || !sejak || t < e.range.getColumn() || t > e.range.getLastColumn()) return;
+  for (let b = Math.max(2, e.range.getRow()); b <= e.range.getLastRow(); b++) s.getRange(b, sejak).setValue(new Date());
+}
+
+/* ---------- Spreadsheet ---------- */
+const buku = () => SpreadsheetApp.getActiveSpreadsheet();
+
+function tabel(nama) {
+  const s = buku().getSheetByName(nama);
+  if (!s) throw new Error('Tab "' + nama + '" tidak ada.');
+  const isi = s.getDataRange().getValues();
+  const judul = isi[0].map(String);
+  const baris = isi.slice(1).map((v, i) => {
+    const o = { _baris: i + 2 };
+    judul.forEach((j, n) => { o[j] = v[n]; });
+    return o;
+  });
+  return { s, judul, baris };
+}
+/** Apostrof di depan membuat isian selalu disimpan sebagai teks, bukan rumus. */
+const teks = (v) => (v ? "'" + v : '');
+
+function tulisSel(t, baris, data) {
+  Object.keys(data).forEach((j) => {
+    const k = t.judul.indexOf(j);
+    if (k < 0) throw new Error('Kolom "' + j + '" tidak ada di tab ' + t.s.getName() + '.');
+    const sel = t.s.getRange(baris, k + 1);
+    if (j === 'Posisi' && typeof data[j] === 'string' && data[j].charAt(0) === '=') sel.setFormula(data[j]);
+    else sel.setValue(data[j]);
+  });
+}
+function tambahBaris(t, data) {
+  const baris = t.s.getLastRow() + 1;
+  if (baris > t.s.getMaxRows()) t.s.insertRowsAfter(t.s.getMaxRows(), 200);
+  tulisSel(t, baris, data);
+  SpreadsheetApp.flush();
+}
+function dikunci(kerja) {
+  const k = LockService.getScriptLock();
+  if (!k.tryLock(20000)) throw new Pesan('Server sedang sibuk. Coba lagi sebentar.');
+  try { return kerja(); } finally { k.releaseLock(); }
+}
+const idBaru = (awalan) => awalan + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase();
+const adalahTanggal = (v) => Object.prototype.toString.call(v) === '[object Date]';
+const tanggalIso = (v) => (adalahTanggal(v) ? Utilities.formatDate(v, buku().getSpreadsheetTimeZone(), 'yyyy-MM-dd') : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const waktuIso = (v) => (adalahTanggal(v) ? v : new Date()).toISOString();
+const angka = (v) => (v === '' || v === null || isNaN(Number(v)) ? null : Number(v));
+const daftar = (v) => String(v).split(',').map((x) => x.trim()).filter(String);
+const label = (peta, nilai) => Object.keys(peta).find((k) => peta[k] === nilai);
+
+function bacaLowongan() {
+  const t = tabel('Lowongan');
+  return t.baris.filter((b) => String(b['Posisi']).trim()).map((b) => {
+    if (!b['ID Lowongan']) { // baris diketik langsung di spreadsheet
+      dikunci(() => {
+        const sel = t.s.getRange(b._baris, t.judul.indexOf('ID Lowongan') + 1);
+        if (!sel.getValue()) { sel.setValue(idBaru('LOW-')); SpreadsheetApp.flush(); }
+        b['ID Lowongan'] = sel.getValue();
+      });
+    }
+    const bobot = {};
+    Object.keys(BOBOT).forEach((k) => { const n = angka(b[BOBOT[k]]); if (n !== null) bobot[k] = n; });
+    return {
+      id: String(b['ID Lowongan']), judul: String(b['Posisi']), departemen: String(b['Departemen']), lokasi: String(b['Lokasi']),
+      tipe: String(b['Jenis Pekerjaan']), deskripsi: String(b['Deskripsi']), keahlian: daftar(b['Keahlian']),
+      min_pendidikan: PENDIDIKAN[b['Pendidikan Minimal']] || 1, min_pengalaman: angka(b['Pengalaman Minimal (tahun)']) || 0,
+      gaji_maks: angka(b['Anggaran Gaji Maksimal (Rp)']), status: STATUS[b['Status']] || 'draf',
+      batas: tanggalIso(b['Batas Pendaftaran']), created_at: waktuIso(b['Tanggal Dibuat']), bobot,
+    };
+  });
+}
+function bacaKandidat() {
+  return tabel('Kandidat').baris.filter((b) => b['ID Kandidat']).map((b) => ({
+    id: String(b['ID Kandidat']), lowongan_id: String(b['ID Lowongan']), posisi: String(b['Posisi']), nama: String(b['Nama Lengkap']),
+    email: String(b['Email']), telepon: String(b['WhatsApp']), domisili: String(b['Domisili']), pendidikan: PENDIDIKAN[b['Pendidikan']] || 1,
+    jurusan: String(b['Jurusan']), pengalaman: angka(b['Pengalaman (tahun)']) || 0, keahlian: daftar(b['Keahlian']),
+    gaji_harapan: angka(b['Harapan Gaji (Rp)']), tautan: String(b['Tautan']) || null, ada_cv: !!b['ID File CV'],
+    tahap: TAHAP[b['Tahap']] || 'baru', tahap_sejak: waktuIso(b['Tahap Sejak']), nilai_wawancara: angka(b['Nilai Wawancara']),
+    catatan: String(b['Catatan HR']) || null, created_at: waktuIso(b['Tanggal Daftar']),
+  }));
+}
+function cari(nama, kolom, id) {
+  const t = tabel(nama), b = t.baris.find((x) => String(x[kolom]) === String(id));
+  if (!id || !b) throw new Pesan('Data tidak ditemukan. Muat ulang halaman.');
+  return { t, b };
+}
+
+/* ---------- Pemeriksaan isian ---------- */
+function isiTeks(v, nama, maks, wajib) {
+  const s = (v === null || v === undefined ? '' : String(v)).trim();
+  if (wajib && !s) throw new Pesan(nama + ' belum diisi.');
+  if (s.length > maks) throw new Pesan(nama + ' terlalu panjang (maksimal ' + maks + ' karakter).');
+  return s;
+}
+function isiAngka(v, nama, min, maks, wajib) {
+  if (v === null || v === undefined || v === '') { if (wajib) throw new Pesan(nama + ' belum diisi.'); return ''; }
+  const n = Number(v);
+  if (!isFinite(n) || n < min || n > maks) throw new Pesan(nama + ' tidak valid.');
+  return n;
+}
+function isiPilihan(peta, v, nama) {
+  const l = label(peta, v);
+  if (!l) throw new Pesan(nama + ' tidak valid.');
+  return l;
+}
+const isiKeahlian = (v) => isiTeks((Array.isArray(v) ? v : []).join(', '), 'Keahlian', 2000);
+
+/* ---------- Publik ---------- */
+function lowonganTayang() {
+  const hariIni = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  return bacaLowongan().filter((l) => l.status === 'tayang' && (!l.batas || l.batas >= hariIni)).map((l) => {
+    delete l.gaji_maks; delete l.bobot; // hanya untuk HR
+    return l;
+  });
+}
+
+function kirimLamaran(p) {
+  const d = {
+    'Nama Lengkap': teks(isiTeks(p.nama, 'Nama lengkap', 120, true)),
+    'Domisili': teks(isiTeks(p.domisili, 'Kota domisili', 80, true)),
+    'Pendidikan': isiPilihan(PENDIDIKAN, p.pendidikan, 'Pendidikan'),
+    'Jurusan': teks(isiTeks(p.jurusan, 'Jurusan', 120)),
+    'Pengalaman (tahun)': isiAngka(p.pengalaman, 'Pengalaman', 0, 50, true),
+    'Keahlian': teks(isiKeahlian(p.keahlian)),
+    'Harapan Gaji (Rp)': isiAngka(p.gaji_harapan, 'Harapan gaji', 1, 1e12),
+  };
+  const email = isiTeks(p.email, 'Email', 200, true).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Pesan('Email tidak valid.');
+  const telepon = isiTeks(p.telepon, 'Nomor WhatsApp', 15, true);
+  if (!/^\d{9,15}$/.test(telepon)) throw new Pesan('Nomor WhatsApp tidak valid.');
+  const tautan = isiTeks(p.tautan, 'Tautan', 500);
+  if (tautan && !/^https?:\/\/\S+$/i.test(tautan)) throw new Pesan('Tautan harus diawali https://');
+  if (p.persetujuan !== true) throw new Pesan('Persetujuan penggunaan data belum dicentang.');
+  if (typeof p.cv !== 'string' || p.cv.length > MAKS_CV * 1.4) throw new Pesan('CV wajib berupa PDF, maksimal 5 MB.');
+  let byte;
+  try { byte = Utilities.base64Decode(p.cv); } catch (err) { throw new Pesan('CV tidak bisa dibaca.'); }
+  if (byte.length > MAKS_CV || String.fromCharCode.apply(null, byte.slice(0, 5)) !== '%PDF-') throw new Pesan('CV wajib berupa PDF, maksimal 5 MB.');
+
+  const periksa = () => {
+    if (!lowonganTayang().some((l) => l.id === p.lowongan_id)) throw new Pesan('Lowongan ini sudah ditutup.');
+    if (tabel('Kandidat').baris.some((b) => String(b['Email']).toLowerCase() === email && String(b['ID Lowongan']) === p.lowongan_id))
+      throw new Pesan('Email ini sudah terdaftar untuk posisi ini. Anda tidak perlu mengirim ulang.');
+  };
+  periksa();
+  const id = idBaru('KDT-');
+  const berkas = folderCv().createFile(Utilities.newBlob(byte, 'application/pdf', id + '.pdf'));
+  try {
+    dikunci(() => {
+      periksa();
+      const t = tabel('Kandidat'), n = t.s.getLastRow() + 1, kini = new Date();
+      const huruf = (k) => t.s.getRange(n, t.judul.indexOf(k) + 1).getA1Notation();
+      tambahBaris(t, Object.assign({
+        'ID Kandidat': id, 'Tanggal Daftar': kini, 'ID Lowongan': p.lowongan_id,
+        'Posisi': '=IFERROR(INDEX(Lowongan!B:B,MATCH(' + huruf('ID Lowongan') + ',Lowongan!A:A,0)),"")',
+        'Email': teks(email), 'WhatsApp': teks(telepon), 'Tautan': teks(tautan), 'ID File CV': teks(berkas.getId()),
+        'Persetujuan Data': 'Ya', 'Tahap': 'Baru', 'Tahap Sejak': kini,
+      }, d));
+    });
+  } catch (err) { berkas.setTrashed(true); throw err; }
+  return true;
+}
+
+/** Folder CV privat milik akun yang memasang skrip. */
+function folderCv() {
+  const s = PropertiesService.getScriptProperties();
+  const id = s.getProperty('FOLDER_CV');
+  if (id) return DriveApp.getFolderById(id);
+  return dikunci(() => {
+    const ada = s.getProperty('FOLDER_CV');
+    if (ada) return DriveApp.getFolderById(ada);
+    const f = DriveApp.createFolder('CV Kandidat - JodohKerja');
+    s.setProperty('FOLDER_CV', f.getId());
+    return f;
+  });
+}
+
+/* ---------- Masuk HR: kode sekali pakai lewat email ---------- */
+const hrAktif = (email) => !!email && tabel('Pengguna HR').baris.some((b) =>
+  String(b['Email']).trim().toLowerCase() === email && b['Status'] === 'Aktif');
+
+function mintaKode(p) {
+  const email = isiTeks(p.email, 'Email', 200, true).toLowerCase();
+  if (!hrAktif(email)) return true; // jawaban sama, supaya daftar HR tidak bisa ditebak
+  return dikunci(() => {
+    const c = CacheService.getScriptCache();
+    if (c.get('jeda:' + email)) return true;
+    const jumlah = Number(c.get('jumlah:' + email) || 0);
+    if (jumlah >= 10) return true;
+    const kode = String(parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000).padStart(6, '0');
+    c.put('kode:' + email, JSON.stringify({ kode, sisa: 5 }), 600);
+    c.put('jeda:' + email, '1', 60);
+    c.put('jumlah:' + email, String(jumlah + 1), LAMA_SESI);
+    MailApp.sendEmail(email, 'Kode masuk aplikasi rekrutmen', 'Kode masuk Anda: ' + kode
+      + '\n\nBerlaku 10 menit. Abaikan email ini jika Anda tidak memintanya.');
+    return true;
+  });
+}
+function masuk(p) {
+  const email = String(p.email || '').trim().toLowerCase();
+  return dikunci(() => {
+    const c = CacheService.getScriptCache(), simpan = JSON.parse(c.get('kode:' + email) || 'null');
+    if (!simpan || simpan.sisa < 1) throw new Pesan('Kode salah atau kedaluwarsa. Minta kode baru.');
+    if (simpan.kode !== String(p.kode || '').trim() || !hrAktif(email)) {
+      simpan.sisa--; c.put('kode:' + email, JSON.stringify(simpan), 600);
+      throw new Pesan('Kode salah atau kedaluwarsa. Minta kode baru.');
+    }
+    c.remove('kode:' + email);
+    const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    c.put('sesi:' + token, email, LAMA_SESI);
+    return token;
+  });
+}
+function wajibHr(token) {
+  const email = typeof token === 'string' && /^[0-9a-f]{64}$/.test(token) && CacheService.getScriptCache().get('sesi:' + token);
+  if (!email || !hrAktif(email)) throw new Pesan('Sesi berakhir. Silakan masuk lagi.', true);
+}
+function keluar(p, token) { CacheService.getScriptCache().remove('sesi:' + token); return true; }
+
+/* ---------- HR ---------- */
+const muatHr = () => ({ lowongan: bacaLowongan(), kandidat: bacaKandidat() });
+
+function simpanLowongan(p) {
+  const d = {}, ada = (k) => p[k] !== undefined;
+  if (ada('judul')) d['Posisi'] = teks(isiTeks(p.judul, 'Nama posisi', 120, true));
+  if (ada('departemen')) d['Departemen'] = teks(isiTeks(p.departemen, 'Departemen', 80));
+  if (ada('lokasi')) d['Lokasi'] = teks(isiTeks(p.lokasi, 'Lokasi', 80));
+  if (ada('tipe')) { if (TIPE.indexOf(p.tipe) < 0) throw new Pesan('Jenis pekerjaan tidak valid.'); d['Jenis Pekerjaan'] = p.tipe; }
+  if (ada('deskripsi')) d['Deskripsi'] = teks(isiTeks(p.deskripsi, 'Deskripsi', 8000));
+  if (ada('keahlian')) d['Keahlian'] = teks(isiKeahlian(p.keahlian));
+  if (ada('min_pendidikan')) d['Pendidikan Minimal'] = isiPilihan(PENDIDIKAN, p.min_pendidikan, 'Pendidikan minimal');
+  if (ada('min_pengalaman')) d['Pengalaman Minimal (tahun)'] = isiAngka(p.min_pengalaman, 'Pengalaman minimal', 0, 50, true);
+  if (ada('gaji_maks')) d['Anggaran Gaji Maksimal (Rp)'] = isiAngka(p.gaji_maks, 'Anggaran gaji', 1, 1e12);
+  if (ada('status')) d['Status'] = isiPilihan(STATUS, p.status, 'Status');
+  if (ada('batas')) { if (p.batas && !/^\d{4}-\d{2}-\d{2}$/.test(p.batas)) throw new Pesan('Batas pendaftaran tidak valid.'); d['Batas Pendaftaran'] = p.batas || ''; }
+  if (p.bobot) Object.keys(BOBOT).forEach((k) => { d[BOBOT[k]] = isiAngka(p.bobot[k], BOBOT[k], 0, 100, true); });
+  return dikunci(() => {
+    if (p.id) { const r = cari('Lowongan', 'ID Lowongan', p.id); tulisSel(r.t, r.b._baris, d); }
+    else {
+      if (!d['Posisi']) throw new Pesan('Nama posisi belum diisi.');
+      tambahBaris(tabel('Lowongan'), Object.assign({ 'ID Lowongan': idBaru('LOW-'), 'Tanggal Dibuat': new Date() }, d));
+    }
+    return true;
+  });
+}
+function ubahKandidat(p) {
+  const d = {};
+  if (p.tahap !== undefined) d['Tahap'] = isiPilihan(TAHAP, p.tahap, 'Tahap');
+  if (p.nilai_wawancara !== undefined) d['Nilai Wawancara'] = isiAngka(p.nilai_wawancara, 'Nilai wawancara', 0, 100);
+  if (p.catatan !== undefined) d['Catatan HR'] = teks(isiTeks(p.catatan, 'Catatan', 4000));
+  return dikunci(() => {
+    const r = cari('Kandidat', 'ID Kandidat', p.id);
+    if (d['Tahap'] && d['Tahap'] !== r.b['Tahap']) d['Tahap Sejak'] = new Date();
+    tulisSel(r.t, r.b._baris, d);
+    return true;
+  });
+}
+function hapusKandidat(p) {
+  return dikunci(() => {
+    const r = cari('Kandidat', 'ID Kandidat', p.id);
+    if (r.b['ID File CV']) DriveApp.getFileById(String(r.b['ID File CV'])).setTrashed(true);
+    r.t.s.deleteRow(r.b._baris);
+    return true;
+  });
+}
+function ambilCv(p) {
+  const r = cari('Kandidat', 'ID Kandidat', p.id);
+  if (!r.b['ID File CV']) throw new Pesan('Kandidat ini tidak punya file CV.');
+  return Utilities.base64Encode(DriveApp.getFileById(String(r.b['ID File CV'])).getBlob().getBytes());
+}
