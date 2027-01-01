@@ -48,7 +48,27 @@ document.addEventListener("DOMContentLoaded", () => {
     saring();
   }
 
+  // Ubah daftar ini untuk menambah atau mengurangi pilihan jurusan.
+  const JURUSAN = {
+    "SMA/SMK": ["IPA", "IPS", "Bahasa", "Akuntansi dan Keuangan", "Administrasi Perkantoran", "Bisnis dan Pemasaran", "Teknik Komputer dan Jaringan", "Rekayasa Perangkat Lunak", "Multimedia", "Teknik Kendaraan", "Teknik Mesin", "Teknik Listrik", "Perhotelan", "Tata Boga"],
+    "Diploma dan sarjana": ["Administrasi Bisnis", "Agribisnis", "Akuntansi", "Desain Komunikasi Visual", "Ekonomi", "Farmasi", "Hukum", "Ilmu Komunikasi", "Informatika", "Keperawatan", "Logistik", "Manajemen", "Pendidikan", "Psikologi", "Sastra dan Bahasa", "Sistem Informasi", "Statistika", "Teknik Elektro", "Teknik Industri", "Teknik Mesin", "Teknik Sipil", "Teknologi Pangan"],
+  };
+  const LAIN = "__lainnya";
+
   function formulir(l) {
+    const jurusan = el("select", { name: "jurusan" }, el("option", { value: "" }, "Pilih jurusan"),
+      Object.entries(JURUSAN).map(([g, isi]) => el("optgroup", { label: g }, isi.map((j) => el("option", { value: j }, j)))),
+      el("option", { value: LAIN }, "Lainnya (isi sendiri)"));
+    const jurusanLain = el("input", { name: "jurusan_lain", maxlength: 120, placeholder: "Contoh: Teknik Lingkungan" });
+    const kotakJurusan = kolom("Tulis jurusan Anda", jurusanLain);
+    kotakJurusan.hidden = true;
+    jurusan.addEventListener("change", () => {
+      const lain = jurusan.value === LAIN;
+      kotakJurusan.hidden = !lain; jurusanLain.required = lain;
+      jurusanLain.setCustomValidity("");
+      if (lain) jurusanLain.focus();
+    });
+    jurusanLain.addEventListener("input", () => jurusanLain.setCustomValidity(jurusanLain.value.trim() ? "" : "Jurusan belum diisi."));
     const berkas = el("input", { type: "file", name: "cv", accept: "application/pdf,.pdf", required: true });
     berkas.addEventListener("change", () => {
       const f = berkas.files[0];
@@ -69,7 +89,8 @@ document.addEventListener("DOMContentLoaded", () => {
       kolom("Kota domisili", el("input", { name: "domisili", required: true, maxlength: 80, autocomplete: "address-level2" })),
       el("div", { class: "dua" },
         kolom("Pendidikan terakhir", pilihan({ name: "pendidikan", required: true }, [["", "Pilih pendidikan"], ...Object.entries(Skor.PENDIDIKAN)])),
-        kolom("Jurusan (opsional)", el("input", { name: "jurusan", maxlength: 120 }))),
+        kolom("Jurusan (opsional)", jurusan)),
+      kotakJurusan,
       el("div", { class: "dua" },
         kolom("Pengalaman relevan (tahun)", el("input", { name: "pengalaman", type: "number", min: 0, max: 50, step: 0.5, required: true }), "Isi 0 jika belum ada."),
         kolom("Harapan gaji per bulan (opsional)", el("input", { name: "gaji_harapan", type: "number", min: 1, step: 1, placeholder: "7000000" }), "Dalam rupiah, tanpa titik.")),
@@ -88,7 +109,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         await Data.kirimLamaran({
           lowongan_id: l.id, nama: t("nama"), email: t("email"), telepon: nomor(), domisili: t("domisili"),
-          pendidikan: Number(t("pendidikan")), jurusan: t("jurusan"), pengalaman: Number(t("pengalaman")),
+          pendidikan: Number(t("pendidikan")), jurusan: t("jurusan") === LAIN ? t("jurusan_lain") : t("jurusan"), pengalaman: Number(t("pengalaman")),
           keahlian: pecah([...d.getAll("keahlian"), t("lain")].join(",")),
           gaji_harapan: t("gaji_harapan") ? Number(t("gaji_harapan")) : null, tautan: t("tautan") || null, persetujuan: true,
         }, berkas.files[0]);
