@@ -326,27 +326,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /* ---------- Masuk ---------- */
   function masuk() {
-    const email = el("input", { type: "email", required: true, autocomplete: "email" });
-    const kode = el("input", { inputmode: "numeric", pattern: "[0-9]{6}", maxlength: 6, autocomplete: "one-time-code" });
-    const galat = el("p", { class: "pesan-galat", role: "alert" }), b = el("button", { class: "utama" }, "Kirim kode");
-    const kotakKode = kolom("Kode 6 angka", kode, "Jika email Anda terdaftar, kode sudah dikirim. Berlaku 10 menit.");
-    const ganti = el("button", { type: "button", onclick: masuk }, "Minta kode baru");
-    kotakKode.hidden = ganti.hidden = true;
+    const username = el("input", { name: "username", required: true, maxlength: 40, autocomplete: "username", autocapitalize: "none", spellcheck: "false" });
+    const sandi = el("input", { name: "password", type: "password", required: true, maxlength: 200, autocomplete: "current-password" });
+    const lihat = el("input", { type: "checkbox", onchange: () => { sandi.type = lihat.checked ? "text" : "password"; } });
+    const galat = el("p", { class: "pesan-galat", role: "alert" }), b = el("button", { class: "utama" }, "Masuk");
     menu.hidden = false;
     menu.replaceChildren(butirMenu("Lowongan", "lowongan", { href: "index.html" }), butirMenu("Masuk HR", "masuk", { href: "hr.html", "aria-current": "page" }));
     isi.replaceChildren(el("div", { class: "dash" },
       el("aside", { class: "samping" }, el("div", { class: "kartu-info" }, el("h2", {}, KONFIGURASI.namaPerusahaan), el("span", {}, "Aplikasi rekrutmen"), el("small", {}, "Khusus tim HR")),
-        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, "Masuk tanpa kata sandi", el("small", {}, "Kode 6 angka dikirim ke email Anda setiap kali masuk."))))),
+        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, "Lupa kata sandi?", el("small", {}, "Minta pengelola spreadsheet menggantinya di menu Rekrutmen."))))),
       el("div", { class: "isi-dash" }, el("form", { class: "formulir masuk", onsubmit: async (e) => {
-      e.preventDefault(); b.disabled = true; galat.textContent = "";
-      try {
-        if (kotakKode.hidden) {
-          await Data.mintaKode(email.value.trim());
-          kotakKode.hidden = ganti.hidden = false; kode.required = true; email.readOnly = true; b.textContent = "Masuk"; kode.focus();
-        } else { await Data.masuk(email.value.trim(), kode.value); await mulai(); return; }
-      } catch (err) { galat.textContent = err.message; }
-      b.disabled = false;
-    } }, el("h1", {}, "Masuk HR"), kolom("Email", email), kotakKode, galat, b, ganti))));
+      e.preventDefault(); b.disabled = true; b.textContent = "Memeriksa"; galat.textContent = "";
+      try { await Data.masuk(username.value.trim(), sandi.value); await mulai(); return; }
+      catch (err) { galat.textContent = err.message; }
+      b.disabled = false; b.textContent = "Masuk";
+    } }, el("h1", {}, "Masuk HR"), kolom("Username", username), kolom("Kata sandi", sandi), el("label", { class: "centang" }, lihat, "Tampilkan kata sandi"), galat, b))));
   }
   async function mulai() { await segarkan(); addEventListener("hashchange", tampil); }
   Data.sesi().then((ok) => (ok ? mulai() : masuk()))

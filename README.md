@@ -15,7 +15,7 @@ Datanya disimpan di Google Spreadsheet **Database JodohKerja**, file CV di Googl
 | Kandidat | satu baris per pendaftar |
 | Psikotes | undangan, status, dan nilai tes tiap kandidat |
 | Soal Psikotes | soal, pilihan, dan kunci. Bisa diubah langsung |
-| Pengguna HR | email yang boleh masuk ke halaman HR (Status: Aktif) |
+| Pengguna HR | akun HR. Kata sandi tersimpan sebagai hash, isi lewat menu Rekrutmen |
 
 Anda boleh mengubah isi langsung di spreadsheet. Jangan mengganti nama tab atau judul kolom.
 
@@ -28,7 +28,7 @@ Lakukan dengan akun yang akan menyimpan CV, sebaiknya akun HR pemilik spreadshee
 3. Klik **Deploy > New deployment**, pilih jenis **Web app**.
    - *Execute as*: **Me**
    - *Who has access*: **Anyone**
-4. Klik **Deploy**, lalu izinkan akses ke Spreadsheet, Drive, dan pengiriman email.
+4. Klik **Deploy**, lalu izinkan akses ke Spreadsheet dan Drive.
 5. Salin **Web app URL** yang berakhiran `/exec`. Buka di browser: harus muncul "API rekrutmen aktif."
 
 Bila pilihan *Anyone* tidak muncul, admin Google Workspace kantor membatasinya. Minta admin membukanya.
@@ -36,7 +36,9 @@ Bila pilihan *Anyone* tidak muncul, admin Google Workspace kantor membatasinya. 
 ## 2. Isi konfigurasi
 
 1. Tempel URL tadi ke `apiUrl` di `js/config.js`.
-2. Di tab **Pengguna HR**, tambahkan email setiap anggota HR dengan Status `Aktif`.
+2. Muat ulang spreadsheet, lalu buka menu **Rekrutmen > Atur akun HR** untuk membuat username dan kata sandi tiap anggota HR.
+
+Menu yang sama dipakai untuk mengganti kata sandi: isi username yang sudah ada. Untuk mencabut akses, ubah Status menjadi `Nonaktif`.
 
 ## 3. Tayangkan di GitHub Pages
 
@@ -76,7 +78,8 @@ Soal ini dibuat khusus untuk aplikasi ini dan **belum distandardisasi**. Nilainy
 
 ## Keamanan
 
-- HR masuk dengan kode sekali pakai yang dikirim ke email. Sesi berakhir paling lama 6 jam.
+- HR masuk dengan username dan kata sandi. Lima kali salah mengunci akun itu 15 menit. Sesi berakhir paling lama 6 jam, atau saat kata sandi diganti.
+- Siapa pun yang bisa mengedit spreadsheet bisa membuat akun HR, jadi batasi akses edit.
 - Kandidat hanya bisa melihat lowongan tayang dan mengirim lamaran. Anggaran gaji dan bobot tidak ikut terkirim.
 - **Semua orang yang punya akses ke spreadsheet bisa melihat data kandidat**, walau tidak terdaftar di Pengguna HR. Batasi lewat tombol Share.
 - CV tersimpan di folder Drive privat "CV Kandidat - JodohKerja". CV yang dihapus masuk ke Sampah Drive.

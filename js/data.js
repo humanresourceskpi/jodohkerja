@@ -147,8 +147,7 @@
     kirimBagian: (token, bagian, jawaban) => panggil("kirimBagian", { token, bagian, jawaban }),
     undangPsikotes: (id) => panggil("undangPsikotes", { id }),
     sesi: async () => !!token,
-    mintaKode: (email) => panggil("mintaKode", { email }),
-    async masuk(email, kode) { simpanToken(await panggil("masuk", { email, kode })); },
+    async masuk(username, sandi) { simpanToken(await panggil("masuk", { username, sandi })); },
     async keluar() { try { await panggil("keluar"); } finally { simpanToken(null); } },
     async semua() {
       const d = await panggil("muatHr");
