@@ -6,7 +6,16 @@ const PENDIDIKAN = { 'SMA/SMK': 1, 'D3': 2, 'D4/S1': 3, 'Profesi': 4, 'S2': 5, '
 const STATUS = { 'Draf': 'draf', 'Tayang': 'tayang', 'Ditutup': 'tutup' };
 const TAHAP = { 'Baru': 'baru', 'Seleksi berkas': 'seleksi', 'Wawancara': 'wawancara', 'Penawaran': 'penawaran', 'Diterima': 'diterima', 'Ditolak': 'ditolak' };
 const TIPE = ['Karyawan tetap', 'Kontrak', 'Paruh waktu', 'Magang'];
-const BOBOT = { keahlian: 'Bobot Keahlian', pengalaman: 'Bobot Pengalaman', pendidikan: 'Bobot Pendidikan', gaji: 'Bobot Gaji', wawancara: 'Bobot Wawancara' };
+const BOBOT = { keahlian: 'Bobot Keahlian', pengalaman: 'Bobot Pengalaman', pendidikan: 'Bobot Pendidikan', gaji: 'Bobot Gaji', wawancara: 'Bobot Wawancara', psikotes: 'Bobot Psikotes' };
+// Bagian psikotes dan batas waktunya (menit). Soal dan kunci ada di tab "Soal Psikotes".
+const BAGIAN = {
+  IQ: { nama: 'Penalaran (IQ)', menit: 20 },
+  EQ: { nama: 'Kecerdasan emosional (EQ)', menit: 8 },
+  SQ: { nama: 'Nilai dan makna kerja (SQ)', menit: 7 },
+  Attitude: { nama: 'Sikap kerja (attitude)', menit: 12 },
+};
+const SKALA = ['Sangat tidak sesuai', 'Tidak sesuai', 'Netral', 'Sesuai', 'Sangat sesuai'];
+const MASA_TES = 7; // hari link berlaku
 const MAKS_CV = 5 * 1024 * 1024;
 const LAMA_SESI = 21600; // detik (6 jam)
 
@@ -15,8 +24,8 @@ function doGet() { return balas({ ok: true, pesan: 'API rekrutmen aktif.' }); }
 function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
-    const publik = { lowonganTayang, kirimLamaran, mintaKode, masuk };
-    const hr = { sesi: () => true, keluar, muatHr, simpanLowongan, ubahKandidat, hapusKandidat, ambilCv };
+    const publik = { lowonganTayang, kirimLamaran, mintaKode, masuk, bukaTes, mulaiBagian, kirimBagian };
+    const hr = { sesi: () => true, keluar, muatHr, simpanLowongan, ubahKandidat, hapusKandidat, ambilCv, undangPsikotes };
     if (Object.prototype.hasOwnProperty.call(publik, p.aksi)) return balas({ ok: true, data: publik[p.aksi](p.isi || {}) });
     if (!Object.prototype.hasOwnProperty.call(hr, p.aksi)) throw new Pesan('Permintaan tidak dikenal.');
     wajibHr(p.token);
@@ -64,7 +73,7 @@ function tulisSel(t, baris, data) {
     const k = t.judul.indexOf(j);
     if (k < 0) throw new Error('Kolom "' + j + '" tidak ada di tab ' + t.s.getName() + '.');
     const sel = t.s.getRange(baris, k + 1);
-    if (j === 'Posisi' && typeof data[j] === 'string' && data[j].charAt(0) === '=') sel.setFormula(data[j]);
+    if (data[j] && data[j].rumus) sel.setFormula(data[j].rumus);
     else sel.setValue(data[j]);
   });
 }
@@ -190,7 +199,7 @@ function kirimLamaran(p) {
       const huruf = (k) => t.s.getRange(n, t.judul.indexOf(k) + 1).getA1Notation();
       tambahBaris(t, Object.assign({
         'ID Kandidat': id, 'Tanggal Daftar': kini, 'ID Lowongan': p.lowongan_id,
-        'Posisi': '=IFERROR(INDEX(Lowongan!B:B,MATCH(' + huruf('ID Lowongan') + ',Lowongan!A:A,0)),"")',
+        'Posisi': { rumus: '=IFERROR(INDEX(Lowongan!B:B,MATCH(' + huruf('ID Lowongan') + ',Lowongan!A:A,0)),"")' },
         'Email': teks(email), 'WhatsApp': teks(telepon), 'Tautan': teks(tautan), 'ID File CV': teks(berkas.getId()),
         'Persetujuan Data': 'Ya', 'Tahap': 'Baru', 'Tahap Sejak': kini,
       }, d));
@@ -256,7 +265,7 @@ function wajibHr(token) {
 function keluar(p, token) { CacheService.getScriptCache().remove('sesi:' + token); return true; }
 
 /* ---------- HR ---------- */
-const muatHr = () => ({ lowongan: bacaLowongan(), kandidat: bacaKandidat() });
+const muatHr = () => ({ lowongan: bacaLowongan(), kandidat: bacaKandidat(), psikotes: bacaPsikotes() });
 
 function simpanLowongan(p) {
   const d = {}, ada = (k) => p[k] !== undefined;
@@ -271,7 +280,7 @@ function simpanLowongan(p) {
   if (ada('gaji_maks')) d['Anggaran Gaji Maksimal (Rp)'] = isiAngka(p.gaji_maks, 'Anggaran gaji', 1, 1e12);
   if (ada('status')) d['Status'] = isiPilihan(STATUS, p.status, 'Status');
   if (ada('batas')) { if (p.batas && !/^\d{4}-\d{2}-\d{2}$/.test(p.batas)) throw new Pesan('Batas pendaftaran tidak valid.'); d['Batas Pendaftaran'] = p.batas || ''; }
-  if (p.bobot) Object.keys(BOBOT).forEach((k) => { d[BOBOT[k]] = isiAngka(p.bobot[k], BOBOT[k], 0, 100, true); });
+  if (p.bobot) Object.keys(BOBOT).forEach((k) => { if (p.bobot[k] !== undefined) d[BOBOT[k]] = isiAngka(p.bobot[k], BOBOT[k], 0, 100, true); });
   return dikunci(() => {
     if (p.id) { const r = cari('Lowongan', 'ID Lowongan', p.id); tulisSel(r.t, r.b._baris, d); }
     else {
@@ -298,6 +307,8 @@ function hapusKandidat(p) {
     const r = cari('Kandidat', 'ID Kandidat', p.id);
     if (r.b['ID File CV']) DriveApp.getFileById(String(r.b['ID File CV'])).setTrashed(true);
     r.t.s.deleteRow(r.b._baris);
+    const t = tabel('Psikotes');
+    t.baris.filter((b) => String(b['ID Kandidat']) === String(p.id)).reverse().forEach((b) => t.s.deleteRow(b._baris));
     return true;
   });
 }
@@ -305,4 +316,111 @@ function ambilCv(p) {
   const r = cari('Kandidat', 'ID Kandidat', p.id);
   if (!r.b['ID File CV']) throw new Pesan('Kandidat ini tidak punya file CV.');
   return Utilities.base64Encode(DriveApp.getFileById(String(r.b['ID File CV'])).getBlob().getBytes());
+}
+
+/* ---------- Psikotes ---------- */
+const jsonAtau = (v, lain) => { try { return JSON.parse(v) || lain; } catch (err) { return lain; } };
+
+function bacaPsikotes() {
+  return tabel('Psikotes').baris.filter((b) => b['ID Tes']).map((b) => {
+    const skor = {};
+    Object.keys(BAGIAN).forEach((k) => { skor[k] = angka(b['Skor ' + k]); });
+    return {
+      id: String(b['ID Tes']), kandidat_id: String(b['ID Kandidat']), status: String(b['Status']), token: String(b['Token']),
+      created_at: waktuIso(b['Tanggal Undang']), berlaku: waktuIso(b['Berlaku Sampai']),
+      selesai: adalahTanggal(b['Selesai Pada']) ? waktuIso(b['Selesai Pada']) : null, catatan: String(b['Catatan Waktu']), skor,
+    };
+  });
+}
+
+/** Membuat link tes. Undangan lama yang belum selesai dibatalkan. */
+function undangPsikotes(p) {
+  return dikunci(() => {
+    cari('Kandidat', 'ID Kandidat', p.id);
+    const t = tabel('Psikotes'), kini = new Date();
+    t.baris.filter((b) => String(b['ID Kandidat']) === String(p.id) && b['Status'] !== 'Selesai')
+      .forEach((b) => tulisSel(t, b._baris, { 'Status': 'Dibatalkan' }));
+    const n = t.s.getLastRow() + 1, token = Utilities.getUuid().replace(/-/g, '');
+    const sel = t.s.getRange(n, t.judul.indexOf('ID Kandidat') + 1).getA1Notation();
+    tambahBaris(t, {
+      'ID Tes': idBaru('TES-'), 'ID Kandidat': String(p.id),
+      'Nama Kandidat': { rumus: '=IFERROR(INDEX(Kandidat!E:E,MATCH(' + sel + ',Kandidat!A:A,0)),"")' },
+      'Status': 'Diundang', 'Tanggal Undang': kini, 'Berlaku Sampai': new Date(kini.getTime() + MASA_TES * 864e5), 'Token': teks(token),
+    });
+    return token;
+  });
+}
+
+function barisTes(token) {
+  const t = tabel('Psikotes');
+  const b = typeof token === 'string' && /^[0-9a-f]{32}$/.test(token) && t.baris.find((x) => String(x['Token']) === token);
+  if (!b || b['Status'] === 'Dibatalkan') throw new Pesan('Link tes tidak berlaku. Hubungi tim HR untuk link baru.');
+  if (b['Status'] === 'Diundang' && new Date(b['Berlaku Sampai']).getTime() < Date.now()) throw new Pesan('Link tes sudah kedaluwarsa. Hubungi tim HR untuk link baru.');
+  return { t, b, progres: jsonAtau(b['Progres'], {}) };
+}
+function soalBagian(k) {
+  return tabel('Soal Psikotes').baris.filter((b) => b['Bagian'] === k && b['Aktif'] !== 'Tidak' && String(b['Pertanyaan']).trim()).map((b) => {
+    const skala = String(b['Jenis']).indexOf('Skala') === 0;
+    const pilihan = skala ? SKALA : ['A', 'B', 'C', 'D', 'E'].map((h) => String(b['Pilihan ' + h])).filter((x) => x.trim());
+    const kunci = String(b['Kunci atau Skor']).trim();
+    const skor = skala ? (b['Jenis'] === 'Skala -' ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4])
+      : /^[A-E]$/i.test(kunci) ? pilihan.map((x, i) => (i === 'ABCDE'.indexOf(kunci.toUpperCase()) ? 1 : 0))
+        : kunci.split('/').map(Number);
+    if (skor.length !== pilihan.length || skor.some(isNaN)) throw new Error('Kunci soal ' + b['ID Soal'] + ' tidak sesuai jumlah pilihannya.');
+    return { id: String(b['ID Soal']), tanya: String(b['Pertanyaan']), pilihan, skor };
+  });
+}
+function keadaanTes(r) {
+  const k = tabel('Kandidat').baris.find((x) => String(x['ID Kandidat']) === String(r.b['ID Kandidat']));
+  if (!k) throw new Pesan('Link tes tidak berlaku. Hubungi tim HR.');
+  return {
+    nama: String(k['Nama Lengkap']), posisi: String(k['Posisi']),
+    bagian: Object.keys(BAGIAN).map((x) => ({ kunci: x, nama: BAGIAN[x].nama, menit: BAGIAN[x].menit,
+      mulai: !!(r.progres[x] && r.progres[x].mulai), selesai: !!(r.progres[x] && r.progres[x].selesai) })),
+  };
+}
+const bukaTes = (p) => keadaanTes(barisTes(p.token));
+
+function mulaiBagian(p) {
+  if (!Object.prototype.hasOwnProperty.call(BAGIAN, p.bagian)) throw new Pesan('Bagian tes tidak dikenal.');
+  const soal = soalBagian(p.bagian);
+  if (!soal.length) throw new Pesan('Soal bagian ini belum tersedia. Hubungi tim HR.');
+  return dikunci(() => {
+    const r = barisTes(p.token), g = r.progres[p.bagian] || {};
+    if (g.selesai) throw new Pesan('Bagian ini sudah selesai dikerjakan.');
+    if (!g.mulai) {
+      g.mulai = Date.now(); r.progres[p.bagian] = g;
+      tulisSel(r.t, r.b._baris, { 'Status': 'Dikerjakan', 'Progres': JSON.stringify(r.progres) });
+    }
+    return { sisa: Math.max(0, Math.round(BAGIAN[p.bagian].menit * 60 - (Date.now() - g.mulai) / 1000)),
+      soal: soal.map((s) => ({ id: s.id, tanya: s.tanya, pilihan: s.pilihan })) }; // kunci tidak ikut dikirim
+  });
+}
+function kirimBagian(p) {
+  if (!Object.prototype.hasOwnProperty.call(BAGIAN, p.bagian)) throw new Pesan('Bagian tes tidak dikenal.');
+  const soal = soalBagian(p.bagian), isi = p.jawaban && typeof p.jawaban === 'object' ? p.jawaban : {};
+  return dikunci(() => {
+    const r = barisTes(p.token), g = r.progres[p.bagian];
+    if (!g || !g.mulai) throw new Pesan('Bagian ini belum dimulai.');
+    if (g.selesai) return keadaanTes(r);
+    let dapat = 0, min = 0, maks = 0;
+    const simpan = {};
+    soal.forEach((s) => {
+      const rendah = Math.min.apply(null, s.skor), j = isi[s.id];
+      const sah = Number.isInteger(j) && j >= 0 && j < s.skor.length;
+      min += rendah; maks += Math.max.apply(null, s.skor);
+      dapat += sah ? s.skor[j] : rendah;
+      simpan[s.id] = sah ? 'ABCDE'.charAt(j) : '-';
+    });
+    g.selesai = Date.now();
+    const telat = Math.round((g.selesai - g.mulai) / 60000 - BAGIAN[p.bagian].menit);
+    const jawaban = jsonAtau(r.b['Jawaban'], {});
+    Object.assign(jawaban, simpan);
+    const d = { 'Progres': JSON.stringify(r.progres), 'Jawaban': JSON.stringify(jawaban) };
+    d['Skor ' + p.bagian] = maks > min ? Math.round((dapat - min) / (maks - min) * 100) : 0;
+    if (telat >= 1) d['Catatan Waktu'] = (r.b['Catatan Waktu'] ? r.b['Catatan Waktu'] + '; ' : '') + p.bagian + ' lewat ' + telat + ' menit';
+    if (Object.keys(BAGIAN).every((k) => r.progres[k] && r.progres[k].selesai)) { d['Status'] = 'Selesai'; d['Selesai Pada'] = new Date(); }
+    tulisSel(r.t, r.b._baris, d);
+    return keadaanTes(r);
+  });
 }

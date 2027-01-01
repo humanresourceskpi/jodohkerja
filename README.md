@@ -13,6 +13,8 @@ Datanya disimpan di Google Spreadsheet **Database JodohKerja**, file CV di Googl
 |---|---|
 | Lowongan | satu baris per lowongan, termasuk bobot analisa |
 | Kandidat | satu baris per pendaftar |
+| Psikotes | undangan, status, dan nilai tes tiap kandidat |
+| Soal Psikotes | soal, pilihan, dan kunci. Bisa diubah langsung |
 | Pengguna HR | email yang boleh masuk ke halaman HR (Status: Aktif) |
 
 Anda boleh mengubah isi langsung di spreadsheet. Jangan mengganti nama tab atau judul kolom.
@@ -56,8 +58,21 @@ Bila `Kode.gs` diubah kelak: **Deploy > Manage deployments > Edit > New version*
 | Pendidikan | 15 | memenuhi syarat minimal (kurang satu tingkat: 50) |
 | Gaji | 10 | harapan tidak melebihi anggaran (0 bila 50% di atasnya) |
 | Wawancara | 25 | nilai diisi HR, 0–100 |
+| Psikotes | 0 | rata-rata IQ, EQ, SQ, dan Attitude. Naikkan bobotnya bila ingin dipakai |
 
 Kriteria tanpa data dilewati dan bobot sisanya disesuaikan. Bobot bisa diubah per lowongan. Usia, gender, nama, dan domisili tidak dipakai. Skor adalah alat bantu, keputusan tetap di tangan HR.
+
+## Psikotes
+
+1. Di halaman HR, buka kandidat, klik **Buat undangan psikotes**, lalu kirim linknya lewat WhatsApp atau email. Link berlaku 7 hari.
+2. Kandidat mengerjakan empat bagian: IQ (20 menit), EQ (8), SQ (7), Attitude (12).
+3. Nilai 0–100 muncul di menu **Psikotes** dan di rincian kandidat.
+
+Untuk mengubah soal, edit tab **Soal Psikotes**. Isi `Aktif` dengan `Tidak` untuk menonaktifkan soal. Batas waktu ada di `BAGIAN` pada `Kode.gs`.
+
+Soal ini dibuat khusus untuk aplikasi ini dan **belum distandardisasi**. Nilainya adalah persentase skor, bukan angka IQ, dan tidak menggantikan pemeriksaan psikolog. SQ mengukur nilai dan makna kerja, bukan agama. Tes dikerjakan tanpa pengawasan.
+
+**Jangan menaruh soal atau kunci di repository GitHub**, karena repository ini publik.
 
 ## Keamanan
 

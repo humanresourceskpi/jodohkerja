@@ -26,6 +26,7 @@
     analisa: "M4 20h16M7 16v-4M12 16V5M17 16V9",
     situs: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
     keluar: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+    psikotes: "M9 4h6v3H9zM9 5H5v16h14V5h-4M8.500 13.500l2.500 2.500 4.500-5",
     cari: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5", lonceng: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
     masuk: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4", berkas: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", kirim: "M4 12l16-8-5 16-3-6z",
     panah: "M5 12h14M13 6l6 6-6 6", naik: "M12 19V5M6 11l6-6 6 6", turun: "M12 5v14M6 13l6 6 6-6", tambah: "M12 5v14M5 12h14",

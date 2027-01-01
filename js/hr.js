@@ -4,9 +4,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const TAHAP = [["baru", "Baru"], ["seleksi", "Seleksi berkas"], ["wawancara", "Wawancara"],
     ["penawaran", "Penawaran"], ["diterima", "Diterima"], ["ditolak", "Ditolak"]];
   const NAMA = Object.fromEntries(TAHAP);
-  const HALAMAN = { dashboard: ["Dashboard", dashboard], lowongan: ["Lowongan", lowonganHal], kandidat: ["Kandidat", kandidatHal], analisa: ["Analisa", analisa] };
+  const HALAMAN = { dashboard: ["Dashboard", dashboard], lowongan: ["Lowongan", lowonganHal], kandidat: ["Kandidat", kandidatHal], psikotes: ["Psikotes", psikotesHal], analisa: ["Analisa", analisa] };
   const LAMA = 7; // hari tanpa perpindahan tahap sebelum masuk daftar tindak lanjut
-  let L = [], K = [];
+  let L = [], K = [], P = [], adaPsikotes = true;
   const saring = { lowongan: "", tahap: "", cari: "", dash: "", analisa: "" };
 
   const aktif = (k) => !["diterima", "ditolak"].includes(k.tahap);
@@ -22,7 +22,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const tabel = (kepala, baris, kelas = "") => el("div", { class: "gulir" }, el("table", { class: kelas },
     el("thead", {}, el("tr", {}, kepala.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, baris)));
 
-  async function muat() { [L, K] = await Data.semua(); }
+  async function muat() {
+    [L, K, P] = await Data.semua();
+    adaPsikotes = !!P; P = (P || []).filter((t) => t.status !== "Dibatalkan").sort((a, b) => b.created_at.localeCompare(a.created_at));
+    K.forEach((k) => { k.psikotes = P.find((t) => t.kandidat_id === k.id); });
+  }
   async function segarkan() { await muat(); tampil(); }
   function tampil() {
     const h = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
@@ -217,7 +221,7 @@ document.addEventListener("DOMContentLoaded", () => {
           try { const u = await Data.tautanCv(k); if (w) { w.opener = null; w.location = u; } else location.href = u; } catch (e) { w?.close(); gagal(e); } } }, "Buka CV"))),
       el("h3", {}, `Skor kecocokan ${bulat(s.total)}`),
       el("table", {}, el("tbody", {}, s.bagian.map((b) => el("tr", {}, el("th", { scope: "row" }, b.label), el("td", {}, bulat(b.nilai)), el("td", {}, b.alasan))))),
-      f, el("button", { type: "button", class: "bahaya", onclick: async () => {
+      bagianPsikotes(k), el("h3", {}, "Penilaian HR"), f, el("button", { type: "button", class: "bahaya", onclick: async () => {
         if (!confirm(`Hapus data dan CV ${k.nama} ? Barisnya dihapus dari database.`)) return;
         try { await Data.hapusKandidat(k); d.close(); await segarkan(); kabar("Data kandidat dihapus."); } catch (e) { gagal(e); } } }, "Hapus data kandidat"));
     f.addEventListener("submit", async (e) => {
@@ -227,6 +231,58 @@ document.addEventListener("DOMContentLoaded", () => {
         d.close(); await segarkan(); kabar("Penilaian disimpan.");
       } catch (err) { gagal(err); }
     });
+  }
+
+  /* ---------- Psikotes ---------- */
+  const BAGIAN = ["IQ", "EQ", "SQ", "Attitude"];
+  const kedaluwarsa = (t) => t.status === "Diundang" && new Date(t.berlaku) < new Date();
+  const statusTes = (t) => (kedaluwarsa(t) ? "Kedaluwarsa" : t.status);
+  const perluPerbarui = () => el("p", { class: "kosong" }, "Psikotes belum aktif. Perbarui Kode.gs di Apps Script, lalu Deploy versi baru. Langkahnya ada di README.");
+  function kotakLink(k, t) {
+    const link = new URL("tes.html" + location.search + "#" + t.token, location.href).href;
+    const pesan = `Halo ${k.nama}, terima kasih sudah melamar posisi ${posisi(k)} di ${KONFIGURASI.namaPerusahaan}. Silakan kerjakan psikotes daring paling lambat ${tanggal(t.berlaku)} lewat link ini: ${link}`;
+    const input = el("input", { readonly: true, value: link, "aria-label": "Link psikotes", onfocus: (e) => e.target.select() });
+    return el("div", { class: "kotak-link" }, input, el("div", { class: "aksi" },
+      el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(link); kabar("Link disalin."); } catch { input.focus(); kabar("Tekan Ctrl+C untuk menyalin."); } } }, "Salin link"),
+      el("a", { class: "tombol", href: `https://wa.me/${k.telepon}?text=${encodeURIComponent(pesan)}`, target: "_blank", rel: "noopener" }, "Buka WhatsApp"),
+      el("a", { class: "tombol", href: `mailto:${k.email}?subject=${encodeURIComponent("Undangan psikotes " + KONFIGURASI.namaPerusahaan)}&body=${encodeURIComponent(pesan)}` }, "Tulis email")));
+  }
+  function bagianPsikotes(k) {
+    const wadah = el("div", { class: "psikotes" });
+    const undang = async (e) => {
+      const ulang = !!k.psikotes;
+      if (ulang && !confirm("Buat link tes baru? Link lama yang belum selesai tidak berlaku lagi.")) return;
+      e.target.disabled = true;
+      try { await Data.undangPsikotes(k.id); await muat(); k.psikotes = K.find((x) => x.id === k.id).psikotes; isiUlang(); kabar("Link psikotes dibuat. Kirimkan ke kandidat."); }
+      catch (err) { e.target.disabled = false; gagal(err); }
+    };
+    function isiUlang() {
+      const t = k.psikotes;
+      if (!adaPsikotes) return wadah.replaceChildren(el("h3", {}, "Psikotes"), perluPerbarui());
+      wadah.replaceChildren(el("h3", {}, "Psikotes"),
+        t && el("p", { class: "redup" }, `${statusTes(t)}${t.selesai ? " " + tanggal(t.selesai) : ", berlaku sampai " + tanggal(t.berlaku)}${t.catatan ? ". " + t.catatan : ""}`) || "",
+        t && BAGIAN.some((b) => t.skor[b] !== null) ? el("div", { class: "nilai-tes" }, BAGIAN.map((b) => el("div", {}, b, el("b", {}, bulat(t.skor[b]))))) : "",
+        t && ["Diundang", "Dikerjakan"].includes(t.status) && !kedaluwarsa(t) ? kotakLink(k, t) : "",
+        el("button", { type: "button", onclick: undang }, t ? "Buat link baru" : "Buat undangan psikotes"));
+    }
+    isiUlang();
+    return wadah;
+  }
+  function psikotesHal() {
+    if (!adaPsikotes) return [el("h1", {}, "Psikotes"), perluPerbarui()];
+    const belum = K.filter((k) => aktif(k) && !k.psikotes);
+    const pilih = pilihan({ "aria-label": "Undang kandidat", onchange: (e) => { if (e.target.value) rincian(e.target.value); e.target.value = ""; } },
+      [["", belum.length ? "Undang kandidat" : "Semua kandidat sudah diundang"], ...belum.map((k) => [k.id, `${k.nama}, ${posisi(k)}`])]);
+    const baris = K.filter((k) => k.psikotes);
+    return [el("div", { class: "kepala" }, el("h1", {}, "Psikotes"), pilih),
+      baris.length ? tabel(["Kandidat", "Status", ...BAGIAN, "Rata-rata"], baris.map((k) => {
+        const t = k.psikotes, n = BAGIAN.map((b) => t.skor[b]).filter((x) => x !== null);
+        return el("tr", {}, el("th", { scope: "row" }, el("div", { class: "orang-sel" }, avatar(k.nama), el("div", {}, namaTombol(k), el("small", {}, posisi(k))))),
+          el("td", { class: "sel" }, el("span", { class: "label" }, statusTes(t))),
+          BAGIAN.map((b) => el("td", { class: "sel" }, bulat(t.skor[b]))),
+          el("td", { class: "sel" }, el("b", {}, t.status === "Selesai" ? bulat(n.reduce((a, b) => a + b, 0) / n.length) : "–")));
+      }), "matriks") : el("p", { class: "kosong" }, "Belum ada undangan. Pilih kandidat di kanan atas untuk membuat link tes."),
+      el("p", { class: "redup" }, "Nilai 0–100 adalah persentase skor, bukan angka IQ. Soalnya belum distandardisasi psikolog, jadi pakai sebagai bahan wawancara, bukan penentu kelulusan.")];
   }
 
   /* ---------- Analisa ---------- */

@@ -154,7 +154,8 @@ tbody tr:last-child>*{border-bottom:0}
 .orang-sel{display:flex;gap:12px;align-items:center}
 .matriks th:not(:first-child),.sel{text-align:center;padding-left:6px;padding-right:6px}
 .sel{font-variant-numeric:tabular-nums}
-.sel span{display:inline-block;min-width:44px;padding:5px 0;border-radius:10px}
+.sel span.label{padding:4px 12px;border-radius:999px}
+.sel span:not(.label){display:inline-block;min-width:44px;padding:5px 0;border-radius:10px}
 .matriks th:first-child{min-width:180px}
 .matriks .skor{min-width:120px}
 .skor .rel{height:8px;margin-top:4px}
@@ -171,13 +172,37 @@ td select{width:auto;border-color:var(--garis);background:var(--lavender);font-w
 .teratas li:first-child .angka{background:var(--indigo);color:#fff}
 .bobot{background:var(--lavender);border-radius:20px;padding:24px;margin:32px 0 18px}
 .bobot p{margin:0 0 16px}
-.bobot>div{display:grid;grid-template-columns:repeat(5,1fr) auto;gap:14px;align-items:end}
+.bobot>div{display:grid;grid-template-columns:repeat(6,1fr) auto;gap:14px;align-items:end}
 dialog{border:0;border-radius:28px;width:min(700px,calc(100vw - 24px));max-height:92vh;padding:30px 32px;color:inherit;box-shadow:0 30px 80px rgba(28,31,69,.35)}
 dialog::backdrop{background:rgba(28,31,69,.5)}
 dl{display:grid;grid-template-columns:130px 1fr;gap:8px 16px;margin:16px 0;background:var(--lavender);border-radius:18px;padding:18px 20px}
 dt{color:var(--redup)}
 dd{margin:0;overflow-wrap:anywhere}
 dialog table{margin-bottom:28px}
+/* Psikotes */
+.psikotes{margin-bottom:28px}
+.kotak-link{display:grid;gap:10px;background:var(--lavender);border-radius:16px;padding:16px;margin-bottom:12px}
+.aksi .tombol{margin-left:8px}
+.tombol{display:inline-block;border:1px solid var(--garis);border-radius:12px;padding:8px 15px;background:#fff;color:var(--tinta);font-weight:600;text-decoration:none}
+.nilai-tes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.nilai-tes div{background:var(--langit);border-radius:14px;padding:10px 14px}
+.nilai-tes b{display:block;font-size:1.4rem}
+.tahap-tes{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:6px}
+.tahap-tes li{display:flex;gap:12px;align-items:center;padding:9px;border-radius:14px;font-weight:650;line-height:1.35}
+.tahap-tes li[aria-current]{background:#fff;box-shadow:var(--bayang)}
+.tes{max-width:700px}
+.waktu{background:var(--indigo);color:#fff;border-radius:999px;padding:7px 18px;font-weight:700;font-variant-numeric:tabular-nums}
+.waktu.mepet{background:var(--merah)}
+.tanya{font-size:1.25rem;line-height:1.45;font-weight:650;margin:0 0 18px;padding:0}
+.opsi{display:flex;gap:12px;align-items:center;padding:13px 16px;border:1px solid var(--garis);border-radius:14px;margin-bottom:10px;cursor:pointer}
+.opsi:hover{border-color:var(--terang)}
+.opsi:has(:checked){border-color:var(--indigo);background:var(--lavender);font-weight:650}
+.opsi input{width:18px;height:18px;flex:none;accent-color:var(--indigo)}
+.nomor{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 26px}
+.nomor button{width:36px;height:36px;padding:0;border-radius:10px;font-size:.85rem}
+.nomor .terisi{background:var(--langit);border-color:var(--langit)}
+.nomor [aria-current]{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.navigasi{display:flex;justify-content:space-between;gap:12px;margin-top:22px}
 @media(max-width:1180px){
  .ringkas{grid-template-columns:1fr 1fr}
 }
@@ -209,7 +234,8 @@ dialog table{margin-bottom:28px}
  .baris-lowongan .avatar{grid-row:1/3}
  .baris-lowongan .batas{grid-column:2;grid-row:2;font-size:.82rem}
  .baris-lowongan .panah{grid-column:3;grid-row:1/3}
- .bobot>div{grid-template-columns:1fr 1fr}
+ .bobot>div,.nilai-tes{grid-template-columns:1fr 1fr}
+ .aksi .tombol{margin:8px 0 0}
  .teratas li{grid-template-columns:54px 1fr;gap:14px;padding:14px}
  .angka{width:54px;height:54px;font-size:1.25rem;border-radius:15px}
  dialog{padding:22px 18px}

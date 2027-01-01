@@ -6,6 +6,8 @@
     { kunci: "pendidikan", label: "Pendidikan", bobot: 15 },
     { kunci: "gaji", label: "Gaji", bobot: 10 },
     { kunci: "wawancara", label: "Wawancara", bobot: 25 },
+    // Bobot awal 0 karena soal belum distandardisasi. HR bisa menaikkannya di menu Analisa.
+    { kunci: "psikotes", label: "Psikotes", bobot: 0 },
   ];
   const PENDIDIKAN = { 1: "SMA/SMK", 2: "D3", 3: "D4/S1", 4: "Profesi", 5: "S2", 6: "S3" };
   const rapikan = (s) => s.trim().toLowerCase();
@@ -37,6 +39,8 @@
 
     h.wawancara = ada(k.nilai_wawancara)
       ? [Number(k.nilai_wawancara), `Nilai wawancara ${k.nilai_wawancara}`] : [null, "Belum ada nilai wawancara"];
+    const t = k.psikotes?.status === "Selesai" ? Object.entries(k.psikotes.skor).filter((x) => x[1] !== null) : [];
+    h.psikotes = t.length ? [t.reduce((a, b) => a + b[1], 0) / t.length, t.map(([n, v]) => `${n} ${v}`).join(", ")] : [null, "Belum ada hasil psikotes"];
     return h;
   }
 
