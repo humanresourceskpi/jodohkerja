@@ -334,7 +334,7 @@ document.addEventListener("DOMContentLoaded", () => {
     menu.replaceChildren(butirMenu("Lowongan", "lowongan", { href: "index.html" }), butirMenu("Masuk HR", "masuk", { href: "hr.html", "aria-current": "page" }));
     isi.replaceChildren(el("div", { class: "dash" },
       el("aside", { class: "samping" }, el("div", { class: "kartu-info" }, el("h2", {}, KONFIGURASI.namaPerusahaan), el("span", {}, "Aplikasi rekrutmen"), el("small", {}, "Khusus tim HR")),
-        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, "Lupa kata sandi?", el("small", {}, "Minta pengelola spreadsheet menggantinya di menu Rekrutmen."))))),
+        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, "Lupa kata sandi?", el("small", {}, "Lihat atau ganti di tab Pengguna HR pada spreadsheet."))))),
       el("div", { class: "isi-dash" }, el("form", { class: "formulir masuk", onsubmit: async (e) => {
       e.preventDefault(); b.disabled = true; b.textContent = "Memeriksa"; galat.textContent = "";
       try { await Data.masuk(username.value.trim(), sandi.value); await mulai(); return; }

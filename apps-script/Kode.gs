@@ -223,34 +223,17 @@ function folderCv() {
 }
 
 /* ---------- Masuk HR: username dan kata sandi ---------- */
-const PUTARAN = 300;
 const SALAH_MAKS = 5, KUNCI_MENIT = 15;
 const rapiUsername = (v) => String(v || '').trim().toLowerCase();
 const usernameSah = (u) => /^[a-z0-9._-]{3,40}$/.test(u);
 const cariHr = (u) => tabel('Pengguna HR').baris.find((b) => rapiUsername(b['Username']) === u);
 
-/** Rahasia tambahan di Script Properties, tidak terlihat di spreadsheet. */
-function rahasia() {
-  const s = PropertiesService.getScriptProperties();
-  return s.getProperty('RAHASIA') || dikunci(() => {
-    if (!s.getProperty('RAHASIA')) s.setProperty('RAHASIA', Utilities.getUuid() + Utilities.getUuid());
-    return s.getProperty('RAHASIA');
-  });
-}
-function acakSandi(sandi, garam, putaran) {
-  const byte = (x) => Utilities.newBlob(x).getBytes(), kunci = byte(rahasia() + garam);
-  let h = byte(sandi);
-  for (let i = 0; i < putaran; i++) h = Utilities.computeHmacSha256Signature(h, kunci);
-  return Utilities.base64Encode(h);
-}
-function sandiCocok(sandi, simpan) {
-  const [versi, putaran, garam, hash] = String(simpan || '').split('$');
-  const hasil = acakSandi(sandi, garam || '-', Number(putaran) || PUTARAN); // tetap dihitung agar waktunya serupa
-  return versi === 'v1' && !!hash && hasil === hash;
-}
+/** Sidik kata sandi untuk sesi, supaya sesi gugur saat kata sandi diganti. */
+const sidik = (sandi) => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sandi, Utilities.Charset.UTF_8));
+const sandiHr = (b) => String(b['Kata Sandi']).trim();
 
 function masuk(p) {
-  const u = rapiUsername(p.username), sandi = String(p.sandi || '');
+  const u = rapiUsername(p.username), sandi = String(p.sandi || '').trim();
   const salah = new Pesan('Username atau kata sandi salah.');
   if (!usernameSah(u) || !sandi || sandi.length > 200) throw salah;
   const c = CacheService.getScriptCache();
@@ -260,53 +243,19 @@ function masuk(p) {
     c.put('gagal:' + u, String(n + 1), KUNCI_MENIT * 60);
   });
   const b = cariHr(u);
-  if (!sandiCocok(sandi, b && b['Hash Kata Sandi']) || b['Status'] !== 'Aktif') throw salah;
+  if (!b || b['Status'] !== 'Aktif' || !sandiHr(b) || sandiHr(b) !== sandi) throw salah;
   c.remove('gagal:' + u);
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-  c.put('sesi:' + token, JSON.stringify({ u, h: String(b['Hash Kata Sandi']).slice(-12) }), LAMA_SESI);
+  c.put('sesi:' + token, JSON.stringify({ u, h: sidik(sandi) }), LAMA_SESI);
   return token;
 }
 /** Sesi gugur bila akun dinonaktifkan atau kata sandinya diganti. */
 function wajibHr(token) {
   const sesi = typeof token === 'string' && /^[0-9a-f]{64}$/.test(token) && JSON.parse(CacheService.getScriptCache().get('sesi:' + token) || 'null');
   const b = sesi && sesi.u && cariHr(sesi.u);
-  if (!b || b['Status'] !== 'Aktif' || String(b['Hash Kata Sandi']).slice(-12) !== sesi.h) throw new Pesan('Sesi berakhir. Silakan masuk lagi.', true);
+  if (!b || b['Status'] !== 'Aktif' || sidik(sandiHr(b)) !== sesi.h) throw new Pesan('Sesi berakhir. Silakan masuk lagi.', true);
 }
 function keluar(p, token) { CacheService.getScriptCache().remove('sesi:' + token); return true; }
-
-/* ---------- Menu di spreadsheet: Rekrutmen > Atur akun HR ---------- */
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Rekrutmen').addItem('Atur akun HR', 'aturAkun').addToUi();
-}
-function aturAkun() {
-  const html = '<style>body{font:14px Arial}label{display:block;margin:0 0 12px}input{width:100%;box-sizing:border-box;padding:8px;margin-top:4px}button{padding:9px 16px}#p{min-height:20px;margin-top:12px}</style>'
-    + '<form id="f"><label>Username<input name="username" required pattern="[A-Za-z0-9._\\-]{3,40}" title="3-40 huruf, angka, titik, garis bawah, atau strip"></label>'
-    + '<label>Nama<input name="nama" maxlength="80"></label>'
-    + '<label>Kata sandi (minimal 10 karakter)<input name="sandi" type="password" minlength="10" maxlength="200" required autocomplete="new-password"></label>'
-    + '<label>Ulangi kata sandi<input name="ulang" type="password" required autocomplete="new-password"></label>'
-    + '<button>Simpan akun</button><div id="p" role="status"></div></form>'
-    + '<script>const f=document.getElementById("f"),p=document.getElementById("p");f.onsubmit=function(e){e.preventDefault();'
-    + 'if(f.sandi.value!==f.ulang.value){p.textContent="Kedua kata sandi tidak sama.";return}p.textContent="Menyimpan...";'
-    + 'google.script.run.withSuccessHandler(function(m){p.textContent=m;f.reset()}).withFailureHandler(function(x){p.textContent=x.message})'
-    + '.simpanAkun({username:f.username.value,nama:f.nama.value,sandi:f.sandi.value})}</script>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(380).setHeight(390), 'Atur akun HR');
-}
-/** Membuat akun baru, atau mengganti kata sandi bila username sudah ada. */
-function simpanAkun(p) {
-  const u = rapiUsername(p.username), sandi = String(p.sandi || '');
-  if (!usernameSah(u)) throw new Error('Username harus 3-40 huruf, angka, titik, garis bawah, atau strip.');
-  if (sandi.length < 10 || sandi.length > 200) throw new Error('Kata sandi minimal 10 karakter.');
-  const garam = Utilities.getUuid().replace(/-/g, '');
-  const d = { 'Username': teks(u), 'Hash Kata Sandi': teks(['v1', PUTARAN, garam, acakSandi(sandi, garam, PUTARAN)].join('$')), 'Status': 'Aktif' };
-  const nama = String(p.nama || '').trim().slice(0, 80);
-  if (nama) d['Nama'] = teks(nama);
-  return dikunci(() => {
-    const b = cariHr(u), t = tabel('Pengguna HR');
-    if (b) tulisSel(t, b._baris, d); else tambahBaris(t, d);
-    CacheService.getScriptCache().remove('gagal:' + u);
-    return b ? 'Kata sandi ' + u + ' sudah diganti.' : 'Akun ' + u + ' sudah dibuat.';
-  });
-}
 
 /* ---------- HR ---------- */
 const muatHr = () => ({ lowongan: bacaLowongan(), kandidat: bacaKandidat(), psikotes: bacaPsikotes() });

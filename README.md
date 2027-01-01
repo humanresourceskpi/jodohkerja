@@ -15,7 +15,7 @@ Datanya disimpan di Google Spreadsheet **Database JodohKerja**, file CV di Googl
 | Kandidat | satu baris per pendaftar |
 | Psikotes | undangan, status, dan nilai tes tiap kandidat |
 | Soal Psikotes | soal, pilihan, dan kunci. Bisa diubah langsung |
-| Pengguna HR | akun HR. Kata sandi tersimpan sebagai hash, isi lewat menu Rekrutmen |
+| Pengguna HR | username, kata sandi, dan status akun HR |
 
 Anda boleh mengubah isi langsung di spreadsheet. Jangan mengganti nama tab atau judul kolom.
 
@@ -36,9 +36,9 @@ Bila pilihan *Anyone* tidak muncul, admin Google Workspace kantor membatasinya. 
 ## 2. Isi konfigurasi
 
 1. Tempel URL tadi ke `apiUrl` di `js/config.js`.
-2. Muat ulang spreadsheet, lalu buka menu **Rekrutmen > Atur akun HR** untuk membuat username dan kata sandi tiap anggota HR.
+2. Di tab **Pengguna HR**, isi Username, Kata Sandi, dan Status `Aktif` untuk tiap anggota HR.
 
-Menu yang sama dipakai untuk mengganti kata sandi: isi username yang sudah ada. Untuk mencabut akses, ubah Status menjadi `Nonaktif`.
+Untuk mengganti kata sandi, ubah langsung isinya. Untuk mencabut akses, ubah Status menjadi `Nonaktif`. Username hanya boleh huruf, angka, titik, garis bawah, dan strip (3-40 karakter).
 
 ## 3. Tayangkan di GitHub Pages
 
@@ -79,7 +79,7 @@ Soal ini dibuat khusus untuk aplikasi ini dan **belum distandardisasi**. Nilainy
 ## Keamanan
 
 - HR masuk dengan username dan kata sandi. Lima kali salah mengunci akun itu 15 menit. Sesi berakhir paling lama 6 jam, atau saat kata sandi diganti.
-- Siapa pun yang bisa mengedit spreadsheet bisa membuat akun HR, jadi batasi akses edit.
+- **Kata sandi tersimpan sebagai teks biasa.** Siapa pun yang bisa membuka spreadsheet bisa membacanya, jadi batasi akses dan jangan pakai kata sandi yang dipakai di tempat lain.
 - Kandidat hanya bisa melihat lowongan tayang dan mengirim lamaran. Anggaran gaji dan bobot tidak ikut terkirim.
 - **Semua orang yang punya akses ke spreadsheet bisa melihat data kandidat**, walau tidak terdaftar di Pengguna HR. Batasi lewat tombol Share.
 - CV tersimpan di folder Drive privat "CV Kandidat - JodohKerja". CV yang dihapus masuk ke Sampah Drive.
