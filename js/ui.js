@@ -26,9 +26,11 @@
     analisa: "M4 20h16M7 16v-4M12 16V5M17 16V9",
     situs: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
     keluar: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+    cari: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5", lonceng: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+    masuk: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4", berkas: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", kirim: "M4 12l16-8-5 16-3-6z",
     panah: "M5 12h14M13 6l6 6-6 6", naik: "M12 19V5M6 11l6-6 6 6", turun: "M12 5v14M6 13l6 6 6-6", tambah: "M12 5v14M5 12h14",
   };
-  const ikon = (n) => svg("svg", { class: "ikon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: IKON[n] }));
+  const ikon = (n, kelas = "") => svg("svg", { class: "ikon " + kelas, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: IKON[n] }));
   const avatar = (nama) => {
     const k = nama.trim().split(/\s+/), jumlah = [...nama].reduce((a, c) => a + c.charCodeAt(0), 0);
     return el("span", { class: "avatar w" + (jumlah % 5), "aria-hidden": "true" }, ((k[0]?.[0] || "") + (k.length > 1 ? k.at(-1)[0] : "")).toUpperCase());
@@ -40,6 +42,9 @@
     if (nilai !== undefined && nilai !== null) s.value = String(nilai);
     return s;
   };
+  const butirMenu = (nama, ik, attr) => el(attr.href ? "a" : "button", { ...(attr.href ? {} : { type: "button" }), "aria-label": nama, ...attr }, ikon(ik), el("span", { class: "nama", "aria-hidden": "true" }, nama));
+  const salam = () => { const j = new Date().getHours(); return "Selamat " + (j < 11 ? "pagi" : j < 15 ? "siang" : j < 18 ? "sore" : "malam"); };
+  const sisaHari = (l) => { const n = Math.round((new Date(l.batas) - new Date(hariIni())) / 864e5); return n ? `Ditutup ${n} hari lagi` : "Ditutup hari ini"; };
   const tanggal = (d) => new Date(d.length === 10 ? d + "T00:00:00+07:00" : d)
     .toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
   const rupiah = (n) => (n ? "Rp " + Number(n).toLocaleString("id-ID") : "Tidak diisi");
@@ -54,10 +59,9 @@
     setTimeout(() => k.remove(), 5000);
   }
   document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll("[data-perusahaan]").forEach((e) => (e.textContent = KONFIGURASI.namaPerusahaan));
     if (Data.demo) document.body.prepend(el("div", { class: "demo" },
-      "Mode demo. Data di sini contoh dan hanya tersimpan di browser ini, lamaran tidak benar-benar terkirim. ",
-      el("button", { type: "button", onclick: () => { Data.ulangDemo(); location.reload(); } }, "Kembalikan data contoh")));
+      "Mode demo, data contoh. Lamaran tidak terkirim. ",
+      el("button", { type: "button", onclick: () => { Data.ulangDemo(); location.reload(); } }, "Ulangi")));
   });
-  window.UI = { el, svg, ikon, avatar, kolom, pilihan, tanggal, rupiah, hariIni, terbuka, pecah, kabar };
+  window.UI = { el, svg, ikon, avatar, butirMenu, salam, sisaHari, kolom, pilihan, tanggal, rupiah, hariIni, terbuka, pecah, kabar };
 })();

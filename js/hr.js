@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const { el, svg, ikon, avatar, kolom, pilihan, tanggal, rupiah, terbuka, pecah, kabar } = UI;
+  const { el, svg, ikon, avatar, butirMenu, kolom, pilihan, tanggal, rupiah, terbuka, pecah, kabar } = UI;
   const isi = document.getElementById("isi"), menu = document.getElementById("menu");
   const TAHAP = [["baru", "Baru"], ["seleksi", "Seleksi berkas"], ["wawancara", "Wawancara"],
     ["penawaran", "Penawaran"], ["diterima", "Diterima"], ["ditolak", "Ditolak"]];
@@ -28,10 +28,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const h = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
     menu.hidden = false;
     menu.replaceChildren(...Object.entries(HALAMAN).map(([k, [n]]) =>
-      el("a", { href: "#" + k, "aria-current": k === h && "page" }, ikon(k), n)),
-      el("a", { href: "index.html" }, ikon("situs"), "Halaman kandidat"),
-      ...(Data.demo ? [] : [el("button", { type: "button", onclick: async () => { await Data.keluar(); location.reload(); } }, ikon("keluar"), "Keluar")]));
+      butirMenu(n, k, { href: "#" + k, "aria-current": k === h && "page" })),
+      butirMenu("Halaman kandidat", "situs", { href: "index.html" + location.search }),
+      ...(Data.demo ? [] : [butirMenu("Keluar", "keluar", { onclick: async () => { await Data.keluar(); location.reload(); } })]));
     isi.replaceChildren(el("div", { class: "lebar" }, HALAMAN[h][1]()));
+    if (saring.fokus) { saring.fokus = false; isi.querySelector("[type=search]")?.focus(); }
   }
 
   /* ---------- Dashboard ---------- */
@@ -43,8 +44,8 @@ document.addEventListener("DOMContentLoaded", () => {
     for (let i = 1; i < 8; i++) { const t = (x(i - 1) + x(i)) / 2; garis += ` C${t} ${y(n[i - 1])} ${t} ${y(n[i])} ${x(i)} ${y(n[i])}`; }
     const judul = (i) => `${i === 7 ? "7 hari terakhir" : `${7 - i} minggu lalu`}: ${n[i]} pendaftar`;
     return svg("svg", { class: "area", viewBox: "0 0 160 72", preserveAspectRatio: "none", role: "img", "aria-label": "Pendaftar per minggu, 8 minggu terakhir: " + n.join(", ") },
-      svg("path", { d: garis + " V72 H0 Z", fill: "#dfe3ff" }),
-      svg("path", { d: garis, fill: "none", stroke: "#2b369f", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }),
+      svg("path", { d: garis + " V72 H0 Z", fill: "#2b2f7e" }),
+      svg("path", { d: garis, fill: "none", stroke: "#4457e6", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }),
       n.map((_, i) => svg("rect", { x: x(i) - 11, y: 0, width: 22, height: 72, fill: "transparent" }, svg("title", {}, judul(i)))));
   }
   function donat(bagian) {
@@ -69,43 +70,50 @@ document.addEventListener("DOMContentLoaded", () => {
     const ke = (lowonganId, tahap) => () => { Object.assign(saring, { lowongan: lowonganId, tahap, cari: "" }); location.hash = "kandidat"; };
     const nilai = data.map((k) => skor(k).total).filter((n) => n !== null), kotak = [0, 0, 0, 0, 0];
     nilai.forEach((n) => kotak[Math.min(4, Math.floor(n / 20))]++);
-    const jam = new Date().getHours(), salam = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
     const dekat = buka.find((l) => l.batas);
-    const sisa = dekat && Math.round((new Date(dekat.batas) - new Date(UI.hariIni())) / 864e5);
-    const tampilTahan = saring.semuaTahan ? tertahan : tertahan.slice(0, 4);
+    const akhir = Math.max(0, Math.ceil(tertahan.length / 3) - 1), hal = Math.min(saring.hal || 0, akhir);
+    const tampilTahan = tertahan.slice(hal * 3, hal * 3 + 3);
+    const geser = (n, nama) => el("button", { type: "button", class: "bulat" + (n < 0 ? " kiri" : ""), "aria-label": nama, disabled: hal + n < 0 || hal + n > akhir, onclick: () => { saring.hal = hal + n; tampil(); } }, ikon("panah"));
+    const tajuk = (t) => el("span", { class: "tajuk" }, t);
+    const mingguIni = data.filter((k) => umur(k.created_at) < 7).length;
     return el("div", { class: "dash" },
-      el("aside", { class: "samping" }, el("h2", {}, "Kandidat terbaru"),
-        data.length ? el("ul", { class: "orang" }, data.slice(0, 7).map((k) => el("li", {}, el("button", { type: "button", onclick: () => rincian(k.id) },
-          avatar(k.nama), el("span", {}, k.nama, el("small", {}, posisi(k))))))) : el("p", { class: "kosong" }, "Belum ada pendaftar."),
-        el("div", { class: "ingat" }, el("p", {}, dekat ? [dekat.judul, el("small", {}, sisa ? `Ditutup ${sisa} hari lagi. Perpanjang?` : "Ditutup hari ini. Perpanjang?")]
-          : ["Halaman kandidat", el("small", {}, "Lihat lowongan seperti yang dilihat pelamar")]),
-          el("button", { type: "button", "aria-label": dekat ? "Ubah lowongan " + dekat.judul : "Buka halaman kandidat", onclick: () => (dekat ? formLowongan(dekat) : (location.href = "index.html")) }, ikon("panah")))),
+      el("aside", { class: "samping" }, el("div", { class: "alat" },
+        el("button", { type: "button", "aria-label": "Cari kandidat", title: "Cari kandidat", onclick: () => { saring.fokus = true; location.hash = "kandidat"; } }, ikon("cari")),
+        el("button", { type: "button", "aria-label": `${tertahan.length} kandidat perlu ditindaklanjuti`, title: "Perlu ditindaklanjuti", onclick: () => document.getElementById("tindak").scrollIntoView({ block: "center" }) }, ikon("lonceng"), tertahan.length > 0 && el("i", {}, tertahan.length)),
+        el("span", { class: "inisial", "aria-hidden": "true" }, "HR")),
+        el("h2", {}, "Kandidat"), el("small", {}, data.length ? "Pendaftar terakhir " + (umur(data[0].created_at) ? umur(data[0].created_at) + " hari lalu" : "hari ini") : "Belum ada pendaftar"),
+        data.length ? el("ul", { class: "orang" }, data.slice(0, 6).map((k) => el("li", {}, el("button", { type: "button", onclick: () => rincian(k.id) },
+          avatar(k.nama), el("span", {}, k.nama, el("small", {}, posisi(k))))))) : el("p", { class: "kosong" }, "Pelamar baru akan muncul di sini."),
+        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, dekat ? [dekat.judul, el("small", {}, UI.sisaHari(dekat) + ". Perpanjang?")]
+          : ["Halaman kandidat", el("small", {}, "Lihat lowongan seperti yang dilihat pelamar")])),
+          el("button", { type: "button", "aria-label": dekat ? "Ubah lowongan " + dekat.judul : "Buka halaman kandidat", onclick: () => (dekat ? formLowongan(dekat) : (location.href = "index.html" + location.search)) }, ikon("panah")))),
       el("div", { class: "isi-dash" },
-        el("div", { class: "kepala" }, el("h1", {}, `Selamat ${salam}, tim HR`),
+        el("div", { class: "kepala" }, el("h1", {}, `${UI.salam()}, tim HR`),
           pilihan({ "aria-label": "Lowongan", onchange: (e) => { saring.dash = e.target.value; tampil(); } }, opsiL("Semua lowongan"), saring.dash)),
         el("div", { class: "atas-dash" },
-          el("div", {}, el("div", { class: "angka-besar" }, el("span", {}, el("b", {}, proses.length), "kandidat diproses"),
+          el("div", { id: "tindak" }, el("div", { class: "judul-baris" }, el("h2", {}, "Perlu ditindaklanjuti"), geser(-1, "Sebelumnya"), geser(1, "Berikutnya")),
+            el("small", {}, `Minggu ini ${mingguIni} pendaftar baru`),
+            el("div", { class: "angka-besar" }, el("span", {}, el("b", {}, proses.length), "kandidat diproses"),
             el("span", { class: "naik" }, ikon("naik"), `${hitung(data, "diterima")} diterima`),
             el("span", { class: "turun" }, ikon("turun"), `${hitung(data, "ditolak")} ditolak`)),
-            el("h2", {}, "Perlu ditindaklanjuti"),
             tertahan.length ? el("div", {}, tampilTahan.map((k) => el("div", { class: "tunggu" }, avatar(k.nama),
-              el("div", {}, namaTombol(k), el("small", {}, posisi(k))), el("span", { class: "label" }, NAMA[k.tahap]), el("b", {}, umur(k.tahap_sejak) + " hari"))))
-              : el("p", { class: "kosong" }, `Tidak ada kandidat yang tertahan ${LAMA} hari atau lebih di satu tahap.`),
-            tertahan.length > tampilTahan.length && el("button", { type: "button", onclick: () => { saring.semuaTahan = true; tampil(); } }, `Lihat semua (${tertahan.length})`)),
+              el("div", {}, namaTombol(k), el("small", {}, posisi(k))), el("span", { class: "label" }, NAMA[k.tahap]), el("b", {}, umur(k.tahap_sejak) + " hari"),
+              el("button", { type: "button", class: "bulat", "aria-label": "Buka " + k.nama, onclick: () => rincian(k.id) }, ikon("panah")))))
+              : el("p", { class: "kosong" }, `Tidak ada kandidat yang tertahan ${LAMA} hari atau lebih di satu tahap.`)),
           el("div", { class: "kartu-l" }, buka.slice(0, 2).map((l) => el("button", { type: "button", title: "Lihat pendaftar " + l.judul, onclick: ke(l.id, "") }, l.judul,
             el("span", {}, `${K.filter((k) => k.lowongan_id === l.id).length} pendaftar`, el("small", {}, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu")))),
             el("button", { type: "button", class: "tambah", onclick: () => formLowongan() }, ikon("tambah"), "Buat lowongan"))),
         el("section", {}, el("h2", {}, "Ringkasan cepat"), el("div", { class: "ringkas" },
-          el("div", {}, "Pendaftar", el("b", {}, data.length), el("small", {}, "per minggu, 8 minggu terakhir"), grafikMingguan(data)),
-          el("div", {}, "Diproses", el("b", {}, proses.length), el("div", { class: "alur" }, berjalan.map(([t, n]) => {
+          el("div", {}, tajuk("Pendaftar"), el("b", {}, data.length), el("small", {}, "per minggu, 8 minggu terakhir"), grafikMingguan(data)),
+          el("div", {}, tajuk("Diproses"), el("b", {}, proses.length), el("div", { class: "alur" }, berjalan.map(([t, n]) => {
             const j = hitung(data, t);
             return el("button", { type: "button", class: "langkah", onclick: ke(saring.dash, t), title: `Lihat ${j} kandidat di tahap ${n}` },
               el("span", {}, n), el("b", {}, j), el("span", { class: "rel" }, el("i", { style: `width:${(j / maks) * 100}%` })));
           }))),
-          el("div", {}, "Rata-rata skor", el("b", {}, nilai.length ? Math.round(nilai.reduce((a, b) => a + b, 0) / nilai.length) : "–"), el("small", {}, "jumlah kandidat per rentang"),
+          el("div", {}, tajuk("Rata-rata skor"), el("b", {}, nilai.length ? Math.round(nilai.reduce((a, b) => a + b, 0) / nilai.length) : "–"), el("small", {}, "jumlah kandidat per rentang"),
             el("div", { class: "batang" }, kotak.map((j, i) => el("div", { title: `Skor ${i * 20}–${i === 4 ? 100 : i * 20 + 19}: ${j} kandidat` },
               el("span", {}, j || "", el("i", { style: `height:${(j / Math.max(1, ...kotak)) * 50}px` })), ["<20", "20+", "40+", "60+", "80+"][i])))),
-          el("div", {}, "Hasil", donat([["Diproses", proses.length, "#4457e6"], ["Diterima", hitung(data, "diterima"), "#1c1f6b"], ["Ditolak", hitung(data, "ditolak"), "#aab2cf"]])))),
+          el("div", {}, tajuk("Hasil"), donat([["Diproses", proses.length, "#4457e6"], ["Diterima", hitung(data, "diterima"), "#1c1f6b"], ["Ditolak", hitung(data, "ditolak"), "#aab2cf"]])))),
         el("section", {}, el("h2", {}, "Progress per lowongan"),
           L.length ? tabel(["Lowongan", ...TAHAP.map((t) => t[1]), "Total"], L.filter((l) => !saring.dash || l.id === saring.dash).map((l) => {
             const milik = K.filter((k) => k.lowongan_id === l.id);
@@ -268,7 +276,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const kotakKode = kolom("Kode 6 angka", kode, "Jika email Anda terdaftar, kode sudah dikirim. Berlaku 10 menit.");
     const ganti = el("button", { type: "button", onclick: masuk }, "Minta kode baru");
     kotakKode.hidden = ganti.hidden = true;
-    isi.replaceChildren(el("form", { class: "formulir masuk", onsubmit: async (e) => {
+    menu.hidden = false;
+    menu.replaceChildren(butirMenu("Lowongan", "lowongan", { href: "index.html" }), butirMenu("Masuk HR", "masuk", { href: "hr.html", "aria-current": "page" }));
+    isi.replaceChildren(el("div", { class: "dash" },
+      el("aside", { class: "samping" }, el("div", { class: "kartu-info" }, el("h2", {}, KONFIGURASI.namaPerusahaan), el("span", {}, "Aplikasi rekrutmen"), el("small", {}, "Khusus tim HR")),
+        el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"), el("p", {}, "Masuk tanpa kata sandi", el("small", {}, "Kode 6 angka dikirim ke email Anda setiap kali masuk."))))),
+      el("div", { class: "isi-dash" }, el("form", { class: "formulir masuk", onsubmit: async (e) => {
       e.preventDefault(); b.disabled = true; galat.textContent = "";
       try {
         if (kotakKode.hidden) {
@@ -277,7 +290,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } else { await Data.masuk(email.value.trim(), kode.value); await mulai(); return; }
       } catch (err) { galat.textContent = err.message; }
       b.disabled = false;
-    } }, el("h1", {}, "Masuk HR"), kolom("Email", email), kotakKode, galat, b, ganti));
+    } }, el("h1", {}, "Masuk HR"), kolom("Email", email), kotakKode, galat, b, ganti))));
   }
   async function mulai() { await segarkan(); addEventListener("hashchange", tampil); }
   Data.sesi().then((ok) => (ok ? mulai() : masuk()))

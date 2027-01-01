@@ -1,29 +1,50 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const { el, ikon, kolom, pilihan, tanggal, pecah, kabar } = UI;
+  const { el, ikon, avatar, butirMenu, sisaHari, kolom, pilihan, tanggal, pecah, kabar } = UI;
   const isi = document.getElementById("isi");
   let lowongan = [];
 
   const ringkas = (l) => [l.departemen, l.lokasi, l.tipe].filter(Boolean).join(", ");
 
+  function menu(aktif) {
+    document.getElementById("menu").replaceChildren(
+      butirMenu("Lowongan", "lowongan", { href: "#", "aria-current": aktif && "page" }),
+      butirMenu("Masuk HR", "masuk", { href: "hr.html" + location.search }));
+  }
+  function ingat() {
+    const l = lowongan.filter((x) => x.batas).sort((a, b) => a.batas.localeCompare(b.batas))[0];
+    return el("div", { class: "ingat" }, el("div", {}, ikon("lonceng", "lonceng"),
+      el("p", {}, l ? l.judul : "Belum ada lowongan", el("small", {}, l ? sisaHari(l) : "Kunjungi lagi halaman ini nanti."))),
+      l && el("a", { class: "bulat", href: "#lowongan/" + l.id, "aria-label": "Lihat " + l.judul }, ikon("panah")));
+  }
   function daftar() {
-    const kotak = el("div", { class: "daftar-lowongan" });
-    const cari = el("input", { type: "search", placeholder: "Cari posisi atau lokasi", "aria-label": "Cari posisi atau lokasi", oninput: saring });
+    menu(true);
+    const kotak = el("div", { class: "daftar-lowongan" }), dept = el("ul", { class: "orang" });
+    const cari = el("input", { type: "search", class: "cari", placeholder: "Cari posisi atau lokasi", "aria-label": "Cari posisi atau lokasi", oninput: saring });
+    const bagian = (l) => l.departemen || "Lainnya";
+    let pilih = "";
     function saring() {
-      const q = cari.value.trim().toLowerCase();
-      const hasil = lowongan.filter((l) => `${l.judul} ${ringkas(l)}`.toLowerCase().includes(q));
+      const kata = cari.value.trim().toLowerCase();
+      const hasil = lowongan.filter((l) => (!pilih || bagian(l) === pilih) && `${l.judul} ${ringkas(l)}`.toLowerCase().includes(kata));
+      dept.replaceChildren(...["", ...new Set(lowongan.map(bagian))].map((d) => el("li", {}, el("button", { type: "button", "aria-pressed": String(pilih === d), onclick: () => { pilih = d; saring(); } },
+        d ? avatar(d) : el("span", { class: "avatar" }, ikon("lowongan")), el("span", {}, d || "Semua departemen",
+          el("small", {}, lowongan.filter((l) => !d || bagian(l) === d).length + " lowongan"))))));
       kotak.replaceChildren(...(hasil.length ? hasil.map((l) =>
-        el("a", { class: "baris-lowongan", href: "#lowongan/" + l.id },
-          el("span", { class: "bulat" }, ikon("lowongan")),
+        el("a", { class: "baris-lowongan", href: "#lowongan/" + l.id }, avatar(l.judul),
           el("span", {}, el("strong", {}, l.judul), el("small", {}, ringkas(l))),
           el("span", { class: "batas" }, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu"),
           el("span", { class: "bulat panah" }, ikon("panah"))))
         : [el("p", { class: "kosong" }, lowongan.length ? "Tidak ada lowongan yang cocok. Coba kata lain." : "Belum ada lowongan yang dibuka saat ini.")]));
     }
-    isi.replaceChildren(
-      el("section", { class: "sampul" }, el("div", { class: "lebar" },
-        el("h1", {}, lowongan.length ? `${lowongan.length} posisi sedang dibuka` : "Lowongan kerja"),
-        el("p", {}, "Pilih posisi, isi formulir, dan unggah CV Anda. Tidak perlu membuat akun."), cari)),
-      el("div", { class: "lebar" }, kotak));
+    const langkah = (ik, judul, teks) => el("li", {}, el("span", { class: "bulat" }, ikon(ik)), el("b", {}, judul), el("small", {}, teks));
+    isi.replaceChildren(el("div", { class: "dash daftar-hal" },
+      el("aside", { class: "samping" }, el("h2", {}, KONFIGURASI.namaPerusahaan), el("small", {}, "Lowongan kerja"), dept, ingat()),
+      el("div", { class: "isi-dash" }, el("p", { class: "redup", style: "margin:0 0 6px" }, UI.salam()),
+        el("div", { class: "kepala" }, el("h1", { class: "judul-besar" }, lowongan.length ? `${lowongan.length} posisi sedang dibuka` : "Lowongan kerja"), el("div", {}, cari)),
+        kotak,
+        el("section", {}, el("h2", {}, "Cara mendaftar"), el("ol", { class: "langkah-daftar" },
+          langkah("cari", "Pilih posisi", "Baca deskripsi dan persyaratannya."),
+          langkah("berkas", "Isi formulir", "Siapkan CV berformat PDF, maksimal 5 MB."),
+          langkah("kirim", "Kirim lamaran", "Tidak perlu membuat akun."))))));
     saring();
   }
 
@@ -85,15 +106,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function rincian(l) {
-    isi.replaceChildren(el("div", { class: "lebar rincian" },
-      el("article", {}, el("a", { href: "#" }, "Semua lowongan"), el("h1", {}, l.judul), el("p", { class: "redup" }, ringkas(l)),
-        el("p", { class: "deskripsi" }, l.deskripsi),
-        el("h2", {}, "Persyaratan"),
-        el("ul", {}, el("li", {}, `Pendidikan minimal ${Skor.PENDIDIKAN[l.min_pendidikan]}`),
-          el("li", {}, Number(l.min_pengalaman) ? `Pengalaman minimal ${l.min_pengalaman} tahun` : "Terbuka untuk lulusan baru"),
-          l.keahlian.length > 0 && el("li", {}, "Menguasai " + l.keahlian.join(", "))),
-        l.batas && el("p", {}, "Pendaftaran ditutup " + tanggal(l.batas) + ".")),
-      formulir(l)));
+    menu(false);
+    isi.replaceChildren(el("div", { class: "dash" },
+      el("aside", { class: "samping" }, el("a", { class: "kembali", href: "#" }, "Semua lowongan"),
+        el("div", { class: "kartu-info" }, el("h1", {}, l.judul), el("span", {}, ringkas(l)), el("small", {}, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu")),
+        el("div", { class: "info" }, el("p", { class: "deskripsi" }, l.deskripsi), el("h2", {}, "Persyaratan"),
+          el("ul", {}, el("li", {}, `Pendidikan minimal ${Skor.PENDIDIKAN[l.min_pendidikan]}`),
+            el("li", {}, Number(l.min_pengalaman) ? `Pengalaman minimal ${l.min_pengalaman} tahun` : "Terbuka untuk lulusan baru"),
+            l.keahlian.length > 0 && el("li", {}, "Menguasai " + l.keahlian.join(", "))))),
+      el("div", { class: "isi-dash" }, formulir(l))));
   }
 
   function rute() {
@@ -102,6 +123,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (l) rincian(l); else { daftar(); if (id) kabar("Lowongan itu sudah ditutup.", true); }
     scrollTo(0, 0);
   }
+  menu(true);
+  isi.replaceChildren(el("p", { class: "lebar redup" }, "Memuat lowongan"));
   Data.lowonganTayang().then((d) => { lowongan = d; rute(); addEventListener("hashchange", rute); })
     .catch((e) => { console.error(e); isi.replaceChildren(el("p", { class: "lebar kosong" }, "Lowongan gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.")); });
 });

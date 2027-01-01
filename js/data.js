@@ -118,5 +118,6 @@
       return URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
     },
   };
-  window.Data = c.apiUrl ? Sheets : Demo;
+  // Tambahkan ?demo di alamat untuk melihat tampilan dengan data contoh.
+  window.Data = c.apiUrl && !new URLSearchParams(location.search).has("demo") ? Sheets : Demo;
 })();
