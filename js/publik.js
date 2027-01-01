@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const { el, kolom, pilihan, tanggal, pecah, kabar } = UI;
+  const { el, ikon, kolom, pilihan, tanggal, pecah, kabar } = UI;
   const isi = document.getElementById("isi");
   let lowongan = [];
 
@@ -13,8 +13,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const hasil = lowongan.filter((l) => `${l.judul} ${ringkas(l)}`.toLowerCase().includes(q));
       kotak.replaceChildren(...(hasil.length ? hasil.map((l) =>
         el("a", { class: "baris-lowongan", href: "#lowongan/" + l.id },
-          el("strong", {}, l.judul), el("span", {}, ringkas(l)),
-          el("span", { class: "batas" }, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu")))
+          el("span", { class: "bulat" }, ikon("lowongan")),
+          el("span", {}, el("strong", {}, l.judul), el("small", {}, ringkas(l))),
+          el("span", { class: "batas" }, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu"),
+          el("span", { class: "bulat panah" }, ikon("panah"))))
         : [el("p", { class: "kosong" }, lowongan.length ? "Tidak ada lowongan yang cocok. Coba kata lain." : "Belum ada lowongan yang dibuka saat ini.")]));
     }
     isi.replaceChildren(

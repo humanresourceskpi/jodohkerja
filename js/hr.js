@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const { el, kolom, pilihan, tanggal, rupiah, terbuka, pecah, kabar } = UI;
+  const { el, svg, ikon, avatar, kolom, pilihan, tanggal, rupiah, terbuka, pecah, kabar } = UI;
   const isi = document.getElementById("isi"), menu = document.getElementById("menu");
   const TAHAP = [["baru", "Baru"], ["seleksi", "Seleksi berkas"], ["wawancara", "Wawancara"],
     ["penawaran", "Penawaran"], ["diterima", "Diterima"], ["ditolak", "Ditolak"]];
@@ -28,43 +28,91 @@ document.addEventListener("DOMContentLoaded", () => {
     const h = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
     menu.hidden = false;
     menu.replaceChildren(...Object.entries(HALAMAN).map(([k, [n]]) =>
-      el("a", { href: "#" + k, "aria-current": k === h && "page" }, n)),
-      el("a", { href: "index.html" }, "Halaman kandidat"),
-      ...(Data.demo ? [] : [el("button", { type: "button", onclick: async () => { await Data.keluar(); location.reload(); } }, "Keluar")]));
+      el("a", { href: "#" + k, "aria-current": k === h && "page" }, ikon(k), n)),
+      el("a", { href: "index.html" }, ikon("situs"), "Halaman kandidat"),
+      ...(Data.demo ? [] : [el("button", { type: "button", onclick: async () => { await Data.keluar(); location.reload(); } }, ikon("keluar"), "Keluar")]));
     isi.replaceChildren(el("div", { class: "lebar" }, HALAMAN[h][1]()));
   }
 
   /* ---------- Dashboard ---------- */
+  function grafikMingguan(data) {
+    const n = Array(8).fill(0);
+    data.forEach((k) => { const m = Math.floor(umur(k.created_at) / 7); if (m < 8) n[7 - m]++; });
+    const maks = Math.max(1, ...n), x = (i) => (i / 7) * 160, y = (v) => 66 - (v / maks) * 54;
+    let garis = `M0 ${y(n[0])}`;
+    for (let i = 1; i < 8; i++) { const t = (x(i - 1) + x(i)) / 2; garis += ` C${t} ${y(n[i - 1])} ${t} ${y(n[i])} ${x(i)} ${y(n[i])}`; }
+    const judul = (i) => `${i === 7 ? "7 hari terakhir" : `${7 - i} minggu lalu`}: ${n[i]} pendaftar`;
+    return svg("svg", { class: "area", viewBox: "0 0 160 72", preserveAspectRatio: "none", role: "img", "aria-label": "Pendaftar per minggu, 8 minggu terakhir: " + n.join(", ") },
+      svg("path", { d: garis + " V72 H0 Z", fill: "#dfe3ff" }),
+      svg("path", { d: garis, fill: "none", stroke: "#2b369f", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }),
+      n.map((_, i) => svg("rect", { x: x(i) - 11, y: 0, width: 22, height: 72, fill: "transparent" }, svg("title", {}, judul(i)))));
+  }
+  function donat(bagian) {
+    const total = bagian.reduce((a, b) => a + b[1], 0), kel = 2 * Math.PI * 30;
+    let mulai = 0;
+    return el("div", { class: "donat" }, svg("svg", { viewBox: "0 0 84 84", "aria-hidden": "true" },
+      svg("circle", { cx: 42, cy: 42, r: 30, fill: "none", stroke: "#f1f2fc", "stroke-width": 16 }),
+      bagian.filter((b) => b[1]).map(([n, j, w]) => {
+        const p = (j / total) * kel, sela = j === total ? 0 : 2;
+        const c = svg("circle", { cx: 42, cy: 42, r: 30, fill: "none", stroke: w, "stroke-width": 16, "stroke-dasharray": `${Math.max(1, p - sela)} ${kel}`, "stroke-dashoffset": -mulai, transform: "rotate(-90 42 42)" }, svg("title", {}, `${n}: ${j}`));
+        mulai += p; return c;
+      })), el("ul", {}, bagian.map(([n, j, w]) => el("li", {}, el("i", { style: "background:" + w }), n, el("b", {}, j)))));
+  }
   function dashboard() {
     const data = K.filter((k) => !saring.dash || k.lowongan_id === saring.dash);
     const hitung = (arr, t) => arr.filter((k) => k.tahap === t).length;
-    const maks = Math.max(1, ...TAHAP.map(([t]) => hitung(data, t)));
-    const tertahan = data.filter((k) => aktif(k) && umur(k.tahap_sejak) >= LAMA).sort((a, b) => a.tahap_sejak.localeCompare(b.tahap_sejak));
-    const buka = L.filter(terbuka).length;
+    const proses = data.filter(aktif), berjalan = TAHAP.slice(0, 4);
+    const maks = Math.max(1, ...berjalan.map(([t]) => hitung(data, t)));
+    const tertahan = proses.filter((k) => umur(k.tahap_sejak) >= LAMA).sort((a, b) => a.tahap_sejak.localeCompare(b.tahap_sejak));
+    const buka = L.filter(terbuka).sort((a, b) => (a.batas || "9999").localeCompare(b.batas || "9999"));
     const maksSel = Math.max(1, ...L.flatMap((l) => TAHAP.map(([t]) => hitung(K.filter((k) => k.lowongan_id === l.id), t))));
     const ke = (lowonganId, tahap) => () => { Object.assign(saring, { lowongan: lowonganId, tahap, cari: "" }); location.hash = "kandidat"; };
-    return [
-      el("div", { class: "kepala" }, el("h1", {}, `${data.filter(aktif).length} kandidat sedang diproses`),
-        pilihan({ "aria-label": "Lowongan", onchange: (e) => { saring.dash = e.target.value; tampil(); } }, opsiL("Semua lowongan"), saring.dash)),
-      el("p", { class: "redup" }, `${buka} lowongan terbuka, ${hitung(data, "diterima")} kandidat diterima, ${tertahan.length} perlu ditindaklanjuti.`),
-      el("section", {}, el("h2", {}, "Posisi kandidat per tahap"),
-        el("div", { class: "alur" }, TAHAP.map(([t, n]) => {
-          const j = hitung(data, t);
-          return el("button", { type: "button", class: "langkah " + t, onclick: ke(saring.dash, t), title: `${n}: ${j} kandidat. Klik untuk melihat daftarnya.` },
-            el("span", {}, n), el("span", { class: "rel" }, el("i", { style: `width:${(j / maks) * 100}%` })), el("b", {}, j));
-        }))),
-      el("section", {}, el("h2", {}, "Perlu ditindaklanjuti"),
-        tertahan.length ? tabel(["Kandidat", "Posisi", "Tahap", "Menunggu"], tertahan.map((k) => el("tr", {},
-          el("td", {}, namaTombol(k)), el("td", {}, posisi(k)), el("td", {}, NAMA[k.tahap]), el("td", {}, umur(k.tahap_sejak) + " hari"))))
-          : el("p", { class: "kosong" }, `Tidak ada kandidat yang tertahan ${LAMA} hari atau lebih di satu tahap.`)),
-      el("section", {}, el("h2", {}, "Progress per lowongan"),
-        L.length ? tabel(["Lowongan", ...TAHAP.map((t) => t[1]), "Total"], L.filter((l) => !saring.dash || l.id === saring.dash).map((l) => {
-          const milik = K.filter((k) => k.lowongan_id === l.id);
-          return el("tr", {}, el("th", { scope: "row" }, l.judul, el("small", {}, statusL(l))),
-            TAHAP.map(([t]) => { const j = hitung(milik, t); return el("td", { class: "sel", style: j ? `background:rgba(20,104,88,${0.08 + 0.27 * (j / maksSel)})` : "" }, j || "–"); }),
-            el("td", { class: "sel" }, el("b", {}, milik.length)));
-        }), "matriks") : el("p", { class: "kosong" }, "Belum ada lowongan. Buat yang pertama di menu Lowongan.")),
-    ];
+    const nilai = data.map((k) => skor(k).total).filter((n) => n !== null), kotak = [0, 0, 0, 0, 0];
+    nilai.forEach((n) => kotak[Math.min(4, Math.floor(n / 20))]++);
+    const jam = new Date().getHours(), salam = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
+    const dekat = buka.find((l) => l.batas);
+    const sisa = dekat && Math.round((new Date(dekat.batas) - new Date(UI.hariIni())) / 864e5);
+    const tampilTahan = saring.semuaTahan ? tertahan : tertahan.slice(0, 4);
+    return el("div", { class: "dash" },
+      el("aside", { class: "samping" }, el("h2", {}, "Kandidat terbaru"),
+        data.length ? el("ul", { class: "orang" }, data.slice(0, 7).map((k) => el("li", {}, el("button", { type: "button", onclick: () => rincian(k.id) },
+          avatar(k.nama), el("span", {}, k.nama, el("small", {}, posisi(k))))))) : el("p", { class: "kosong" }, "Belum ada pendaftar."),
+        el("div", { class: "ingat" }, el("p", {}, dekat ? [dekat.judul, el("small", {}, sisa ? `Ditutup ${sisa} hari lagi. Perpanjang?` : "Ditutup hari ini. Perpanjang?")]
+          : ["Halaman kandidat", el("small", {}, "Lihat lowongan seperti yang dilihat pelamar")]),
+          el("button", { type: "button", "aria-label": dekat ? "Ubah lowongan " + dekat.judul : "Buka halaman kandidat", onclick: () => (dekat ? formLowongan(dekat) : (location.href = "index.html")) }, ikon("panah")))),
+      el("div", { class: "isi-dash" },
+        el("div", { class: "kepala" }, el("h1", {}, `Selamat ${salam}, tim HR`),
+          pilihan({ "aria-label": "Lowongan", onchange: (e) => { saring.dash = e.target.value; tampil(); } }, opsiL("Semua lowongan"), saring.dash)),
+        el("div", { class: "atas-dash" },
+          el("div", {}, el("div", { class: "angka-besar" }, el("span", {}, el("b", {}, proses.length), "kandidat diproses"),
+            el("span", { class: "naik" }, ikon("naik"), `${hitung(data, "diterima")} diterima`),
+            el("span", { class: "turun" }, ikon("turun"), `${hitung(data, "ditolak")} ditolak`)),
+            el("h2", {}, "Perlu ditindaklanjuti"),
+            tertahan.length ? el("div", {}, tampilTahan.map((k) => el("div", { class: "tunggu" }, avatar(k.nama),
+              el("div", {}, namaTombol(k), el("small", {}, posisi(k))), el("span", { class: "label" }, NAMA[k.tahap]), el("b", {}, umur(k.tahap_sejak) + " hari"))))
+              : el("p", { class: "kosong" }, `Tidak ada kandidat yang tertahan ${LAMA} hari atau lebih di satu tahap.`),
+            tertahan.length > tampilTahan.length && el("button", { type: "button", onclick: () => { saring.semuaTahan = true; tampil(); } }, `Lihat semua (${tertahan.length})`)),
+          el("div", { class: "kartu-l" }, buka.slice(0, 2).map((l) => el("button", { type: "button", title: "Lihat pendaftar " + l.judul, onclick: ke(l.id, "") }, l.judul,
+            el("span", {}, `${K.filter((k) => k.lowongan_id === l.id).length} pendaftar`, el("small", {}, l.batas ? "Ditutup " + tanggal(l.batas) : "Tanpa batas waktu")))),
+            el("button", { type: "button", class: "tambah", onclick: () => formLowongan() }, ikon("tambah"), "Buat lowongan"))),
+        el("section", {}, el("h2", {}, "Ringkasan cepat"), el("div", { class: "ringkas" },
+          el("div", {}, "Pendaftar", el("b", {}, data.length), el("small", {}, "per minggu, 8 minggu terakhir"), grafikMingguan(data)),
+          el("div", {}, "Diproses", el("b", {}, proses.length), el("div", { class: "alur" }, berjalan.map(([t, n]) => {
+            const j = hitung(data, t);
+            return el("button", { type: "button", class: "langkah", onclick: ke(saring.dash, t), title: `Lihat ${j} kandidat di tahap ${n}` },
+              el("span", {}, n), el("b", {}, j), el("span", { class: "rel" }, el("i", { style: `width:${(j / maks) * 100}%` })));
+          }))),
+          el("div", {}, "Rata-rata skor", el("b", {}, nilai.length ? Math.round(nilai.reduce((a, b) => a + b, 0) / nilai.length) : "–"), el("small", {}, "jumlah kandidat per rentang"),
+            el("div", { class: "batang" }, kotak.map((j, i) => el("div", { title: `Skor ${i * 20}–${i === 4 ? 100 : i * 20 + 19}: ${j} kandidat` },
+              el("span", {}, j || "", el("i", { style: `height:${(j / Math.max(1, ...kotak)) * 50}px` })), ["<20", "20+", "40+", "60+", "80+"][i])))),
+          el("div", {}, "Hasil", donat([["Diproses", proses.length, "#4457e6"], ["Diterima", hitung(data, "diterima"), "#1c1f6b"], ["Ditolak", hitung(data, "ditolak"), "#aab2cf"]])))),
+        el("section", {}, el("h2", {}, "Progress per lowongan"),
+          L.length ? tabel(["Lowongan", ...TAHAP.map((t) => t[1]), "Total"], L.filter((l) => !saring.dash || l.id === saring.dash).map((l) => {
+            const milik = K.filter((k) => k.lowongan_id === l.id);
+            return el("tr", {}, el("th", { scope: "row" }, l.judul, el("small", {}, statusL(l))),
+              TAHAP.map(([t]) => { const j = hitung(milik, t); return el("td", { class: "sel" }, el("span", { style: j ? `background:rgba(68,87,230,${0.1 + 0.25 * (j / maksSel)})` : "" }, j || "–")); }),
+              el("td", { class: "sel" }, el("b", {}, milik.length)));
+          }), "matriks") : el("p", { class: "kosong" }, "Belum ada lowongan. Klik Buat lowongan untuk memulai."))));
   }
 
   /* ---------- Lowongan ---------- */
@@ -128,7 +176,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const d = K.filter((k) => (!saring.lowongan || k.lowongan_id === saring.lowongan) && (!saring.tahap || k.tahap === saring.tahap)
         && `${k.nama} ${k.email} ${k.domisili} ${k.keahlian.join(" ")}`.toLowerCase().includes(q));
       wadah.replaceChildren(el("p", { class: "redup" }, `${d.length} kandidat`), d.length ? tabel(["Kandidat", "Posisi", "Mendaftar", "Skor", "Tahap"], d.map((k) => el("tr", {},
-        el("th", { scope: "row" }, namaTombol(k), el("small", {}, k.domisili)), el("td", {}, posisi(k)), el("td", {}, tanggal(k.created_at)),
+        el("th", { scope: "row" }, el("div", { class: "orang-sel" }, avatar(k.nama), el("div", {}, namaTombol(k), el("small", {}, k.domisili)))), el("td", {}, posisi(k)), el("td", {}, tanggal(k.created_at)),
         el("td", {}, bulat(skor(k).total)),
         el("td", {}, pilihan({ "aria-label": "Tahap " + k.nama, onchange: async (e) => {
           try { await Data.ubahKandidat(k.id, { tahap: e.target.value }); await muat(); isiTabel(); kabar(`${k.nama} dipindah ke ${NAMA[e.target.value]}.`); }
@@ -193,7 +241,7 @@ document.addEventListener("DOMContentLoaded", () => {
             s.dinilai < s.dari && el("p", { class: "redup" }, `Skor sementara, baru ${s.dinilai} dari ${s.dari} kriteria yang punya data.`)));
         }))),
         el("section", {}, el("h2", {}, "Perbandingan lengkap"), tabel(["Kandidat", "Skor", ...Skor.KRITERIA.map((c) => c.label)], urut.map(({ k, s }) => el("tr", {},
-          el("th", { scope: "row" }, namaTombol(k), el("small", {}, NAMA[k.tahap])),
+          el("th", { scope: "row" }, el("div", { class: "orang-sel" }, avatar(k.nama), el("div", {}, namaTombol(k), el("small", {}, NAMA[k.tahap])))),
           el("td", { class: "skor" }, el("b", {}, bulat(s.total)), el("span", { class: "rel" }, el("i", { style: `width:${s.total ?? 0}%` }))),
           s.bagian.map((b) => el("td", { class: "sel", title: b.alasan }, bulat(b.nilai))))), "matriks")));
     };
